@@ -42,7 +42,7 @@ Trop de codes PIN erronés bloquent le compte. Le nombre d'appareils associés e
 
 Le panneau affiche la carte des trajets, la liste des trajets et des recharges, et les bilans par mois et par année. Ouvrez-le depuis la page du plugin (**Trajets et recharges**) ou en cliquant sur la photo de la tuile. Pour l'avoir aussi dans le menu **Accueil**, cochez **Afficher le panneau desktop** dans la configuration du plugin.
 
-![Le panneau Trajets et recharges](../images/panel.png)
+![Le panneau en action : bilans, trajets et recharges](../images/panel.gif)
 
 Choisissez la **période** en haut : 30 jours au départ. Votre choix est retenu dans ce navigateur pour la prochaine visite.
 
@@ -61,6 +61,10 @@ Les cinq cases résument la période :
 | Coût pour 100 km | Coût des recharges divisé par la distance. Sur une période courte, il varie beaucoup : une recharge peut servir à des trajets d'une autre période. |
 
 Trois onglets donnent ensuite le détail : **Bilans** (graphiques et tableau, sur la durée de votre choix), **Trajets** (carte et liste ; cliquez sur un trajet pour ne voir que lui) et **Recharges** (lieu, énergie et coût, à corriger si besoin).
+
+![L'onglet Bilans](../images/balance.png)
+
+![L'onglet Trajets, avec la carte](../images/panel.png)
 
 - **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.
 - **Tracé** : il relie le départ, l'arrivée et les positions relevées entre les deux par des lignes droites. Il ne suit donc pas exactement les routes.
@@ -124,7 +128,7 @@ Dans l'onglet **Bilans**, sous le tableau, un administrateur peut ouvrir **Compl
 
 ### Mois d'avant l'installation
 
-Le plugin calcule un total par mois, signalé par « ≈ » : énergie consommée par les trajets, moins énergie délivrée par les services. Ce calcul ne voit pas la climatisation à l'arrêt ni une recharge payée par un autre moyen. Il utilise votre prix actuel, et la part d'heures creuses des recharges déjà vues à la maison ; tant qu'il n'y en a aucune, le prix des heures pleines. Il demande que Peugeot fournisse l'historique des trajets et que le compte de recharge ait été relevé.
+Le plugin calcule un total par mois, signalé par « ≈ » : énergie consommée par les trajets, moins énergie délivrée par les services. Ce calcul ne voit pas la climatisation à l'arrêt ni une recharge payée par un autre moyen. Il utilise le prix valable ce mois-là, et la part d'heures creuses des recharges déjà vues à la maison ; tant qu'il n'y en a aucune, le prix des heures pleines. Il demande que Peugeot fournisse l'historique des trajets et que le compte de recharge ait été relevé.
 
 ### Graphiques
 
@@ -136,7 +140,7 @@ Dans l'onglet **Bilans**, les boutons au-dessus des graphiques règlent leur dur
 
 Les deux derniers apparaissent quand il y a des données sur au moins deux années. Votre choix est retenu dans ce navigateur. Chaque barre indique sa valeur ; au-delà de 30 barres, passez la souris dessus pour la lire.
 
-![Distance et coût par mois](../images/charts.png)
+![Les six graphiques des bilans](../images/charts.png)
 
 Sous la distance et le coût, le panneau montre aussi :
 
@@ -146,6 +150,8 @@ Sous la distance et le coût, le panneau montre aussi :
 - **Santé de la batterie** : sa courbe depuis le premier relevé, si votre voiture donne cette valeur.
 
 Pour les économies, ouvrez la configuration du plugin, partie **5. Comparer avec une voiture à carburant** : indiquez la consommation de l'autre voiture et le prix du litre. Quand le prix change, cliquez sur **Le prix a changé** et donnez la date : les économies d'avant ne bougent pas.
+
+![Comparer avec une voiture à carburant](../images/fuel.png)
 
 ### Coût des recharges
 
@@ -235,6 +241,8 @@ Exportez vos recharges en CSV depuis le site du service, puis [importez le fichi
 
 **[À quoi sert chaque commande](commandes.md)** : l'explication de toutes les infos et actions. Le même texte est dans le plugin, sous le nom de chaque commande : ouvrez votre véhicule, puis l'onglet **Commandes**. Les commandes y sont réparties en onglets par thème (batterie, charge, climatisation, etc.) ; **Toutes** affiche la liste entière.
 
+![Les commandes réparties en onglets](../images/commands.png)
+
 Les informations apparaissent à la première valeur reçue : un véhicule qui n'a pas une donnée n'a pas la commande. Certaines sont masquées par défaut.
 
 Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en les faisant glisser, puis en sauvegardant : une nouvelle commande se place à la suite de son thème sans toucher au reste.
@@ -285,7 +293,8 @@ Le widget **Bilans** reprend les chiffres du panneau : coût des recharges, coû
 - Un mois de moins de 100 km n'a pas de barre dans **Coût aux 100 km** : une seule recharge fausserait le résultat.
 - Pour n'afficher qu'un graphique, décochez tout le reste dans les réglages.
 
-Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. 
+Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**.
+
 **Taille et contenu**
 
 Les réglages sont à gauche et l'aperçu à droite (au-dessus sur un petit écran). L'aperçu change à chaque réglage et reste visible quand la liste défile. Un grand widget y est réduit pour tenir en entier ; sa taille réelle ne change pas.
