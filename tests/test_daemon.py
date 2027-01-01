@@ -154,6 +154,58 @@ class DaemonTest(unittest.TestCase):
         with self.assertRaisesRegex(psa.PsaError, 'Heure invalide'):
             self.daemon.handle({'action': 'command', 'vin': VIN, 'cmd': 'charge_start_time_set', 'value': '25:00'})
 
+    def test_programs(self):
+        self.login()
+        show = lambda **more: self.daemon.handle(dict({'action': 'programs', 'vin': VIN}, **more))
+        first = show()
+        self.assertEqual((first['known'], first['state'], len(first['programs'])), (True, '', 4))
+        self.assertEqual(first['programs'][1], {'time': '07:30', 'days': [1, 0, 0, 0, 1, 0, 0], 'on': 1})
+        self.assertEqual(first['programs'][0]['time'], '')
+        rows = copy.deepcopy(first['programs'])
+        rows[0] = {'time': '06:45', 'days': [0, 1, 1, 0, 0, 0, 0], 'on': 1}
+        rows[1]['on'] = 0
+
+        def save(value):
+            before = len(self.broker.commands)
+            self.daemon.handle({'action': 'save_programs', 'vin': VIN, 'programs': value})
+            self.assertTrue(wait(lambda: len(self.broker.commands) > before))
+            return self.broker.commands[-1]
+
+        command = save(rows)
+        sent = command[1]['req_parameters']
+        self.assertTrue(command[0].endswith('/ThermalPrecond'))
+        self.assertEqual((sent['asap'], sorted(sent['programs'])), ('deactivate', ['program1', 'program2', 'program3', 'program4']))
+        self.assertEqual(sent['programs']['program1'], {'day': [0, 1, 1, 0, 0, 0, 0], 'hour': 6, 'minute': 45, 'on': 1})
+        self.assertEqual((sent['programs']['program2']['on'], sent['programs']['program3']['hour']), (0, 34))
+        self.assertEqual(show()['state'], 'sending')
+        with self.assertRaisesRegex(psa.PsaError, 'déjà en cours'):
+            self.daemon.handle({'action': 'save_programs', 'vin': VIN, 'programs': rows})
+        # Refus : les programmes de la voiture restent ceux d'avant
+        self.answer(command, return_code='300')
+        self.assertTrue(wait(lambda: show()['state'] == 'failed'))
+        self.assertEqual(show()['programs'], first['programs'])
+        # Accord : ils comptent aussitôt, et un démarrage de la climatisation ne les efface pas
+        self.answer(save(rows), return_code='0')
+        self.assertTrue(wait(lambda: show()['state'] == 'done'))
+        self.assertEqual(show()['programs'], rows)
+        self.assertTrue(wait(lambda: '06:45 mar mer' in self.api.values().get('precond_programs', '')))
+        self.daemon.poll(self.daemon.vehicles[VIN])  # Peugeot donne encore les anciens
+        self.assertIn('06:45 mar mer', self.api.values()['precond_programs'])
+        _, data = self.command('precond_start')
+        self.assertEqual(data['req_parameters']['programs']['program1']['hour'], 6)
+        # Climatisation en marche : l'enregistrement ne l'arrête pas
+        self.daemon.vehicles[VIN].values['precond'] = 1
+        self.assertEqual(save(rows)[1]['req_parameters']['asap'], 'activate')
+
+    def test_wrong_programs(self):
+        self.login()
+        empty = {'time': '', 'days': [0] * 7, 'on': 0}
+        for rows, text in ((None, 'Quatre'), ([empty] * 3, 'Quatre'), ([dict(empty, time='25:00')] + [empty] * 3, 'heure'),
+                           ([empty, dict(empty, time='07:00')] + [empty] * 2, 'au moins un jour'), ([dict(empty, time='07:00', days='x')] + [empty] * 3, 'jours')):
+            with self.assertRaisesRegex(psa.PsaError, text):
+                self.daemon.handle({'action': 'save_programs', 'vin': VIN, 'programs': rows})
+        self.assertEqual(self.broker.commands, [])
+
     def test_answers(self):
         self.login()
         command = self.command('lock')

@@ -73,7 +73,14 @@ class MapperTest(unittest.TestCase):
         self.assertEqual(programs['program2'], {'day': [1, 0, 0, 0, 1, 0, 0], 'hour': 7, 'minute': 30, 'on': 1})
         self.assertEqual(programs['program1']['hour'], 34)
         live = {'program1': {'day': [0] * 7, 'hour': 6, 'minute': 5, 'on': 1}}
-        self.assertEqual(mapper.command_programs(RECENT, {'precond_state': {'programs': live}})['program1']['hour'], 6)
+        event = {'precond_state': {'programs': live}}
+        self.assertEqual(mapper.command_programs(RECENT, event)['program1']['hour'], 6)
+        # La source la plus récente l'emporte : programme changé depuis dans l'application, ou dans la voiture
+        self.assertEqual(mapper.command_programs(RECENT, event, 2, 1)['program1']['hour'], 34)
+        self.assertEqual(mapper.command_programs(RECENT, event, 1, 2)['program1']['hour'], 6)
+        self.assertEqual(mapper.read_programs(mapper.show_programs(programs)), programs)
+        self.assertEqual(mapper.describe_slots(programs), '07:30 lun ven')
+        self.assertTrue(mapper.programs_known(RECENT, {}) and mapper.programs_known({}, event) and not mapper.programs_known({}, {}))
 
     def test_event(self):
         values = mapper.map_event({'charging_state': {'hmi_state': 1, 'cable_detected': 0},

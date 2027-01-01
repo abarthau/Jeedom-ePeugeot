@@ -102,6 +102,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 		<ul class="nav nav-tabs" role="tablist">
 			<li role="presentation"><a href="#" class="eqLogicAction" aria-controls="home" role="tab" data-toggle="tab" data-action="returnToThumbnailDisplay"><i class="fas fa-arrow-circle-left"></i></a></li>
 			<li role="presentation" class="active"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-tachometer-alt"></i> {{Equipement}}</a></li>
+			<li role="presentation" class="epVehicle"><a href="#climatetab" aria-controls="climatetab" role="tab" data-toggle="tab"><i class="fas fa-fan"></i> {{Préconditionnement}}</a></li>
 			<li role="presentation"><a href="#commandtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-list"></i> {{Commandes}}</a></li>
 		</ul>
 		<div class="tab-content">
@@ -365,7 +366,9 @@ $eqLogics = eqLogic::byType($plugin->getId());
 										<option value="A">{{Intensité en A (230 V monophasé, approximatif)}}</option>
 									</select>
 									<div class="help-block">{{Sauvegardez avant de vérifier ou de chercher.}}</div>
-									<a class="btn btn-default btn-sm" id="bt_epeugeotMeterHistory"><i class="fas fa-history"></i> {{Chercher les recharges passées}}</a>
+									<label class="checkbox-inline" style="margin-bottom:8px;"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="meterAuto">{{Ajouter seul les recharges que Peugeot n'a pas signalées}}
+										<sup><i class="fas fa-question-circle tooltips" title="{{Chaque heure, les recharges des trois derniers jours vues seulement par le compteur sont ajoutées à la maison. À cocher si le compteur ne mesure que la voiture.}}"></i></sup></label><br>
+									<a class="btn btn-default btn-sm" id="bt_epeugeotMeterHistory"><i class="fas fa-history"></i> {{Voir les recharges du compteur}}</a>
 									<div id="div_epeugeotMeter" style="margin-top:8px;"></div>
 								</div>
 							</div>
@@ -392,6 +395,27 @@ $eqLogics = eqLogic::byType($plugin->getId());
 					</fieldset>
 				</form>
 			</div><!-- /.tabpanel #eqlogictab-->
+
+			<!-- Programmes de climatisation enregistrés dans la voiture -->
+			<div role="tabpanel" class="tab-pane" id="climatetab">
+				<style>
+					#climatetab .epSlot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid rgba(128, 128, 128, .3); }
+					#climatetab .epSlot b { width: 95px; }
+					#climatetab .epSlot label { margin: 0; font-weight: normal; }
+					#climatetab .epSlot input[type=time] { width: 120px; }
+					#climatetab .epDays { display: flex; gap: 4px; }
+					#climatetab .epDays button { min-width: 40px; padding: 6px 4px; border: 1px solid rgba(128, 128, 128, .5); border-radius: 6px; background: transparent; color: inherit; }
+					#climatetab .epDays button[aria-pressed=true] { border-color: #257de0; background: #257de0; color: #fff; }
+					#climatetab .epActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+				</style>
+				<div class="help-block">{{L'habitacle est prêt à l'heure choisie : réglez l'heure où vous montez dans la voiture. La climatisation démarre environ 45 minutes avant si elle est branchée, 20 minutes sinon. La voiture garde quatre programmes.}}</div>
+				<div id="div_epeugeotPrograms"></div>
+				<div class="epActions">
+					<a class="btn btn-success" id="bt_epeugeotProgramsSend" style="display:none;"><i class="fas fa-paper-plane"></i> {{Envoyer au véhicule}}</a>
+					<a class="btn btn-default" id="bt_epeugeotProgramsRead"><i class="fas fa-sync"></i> {{Relire les programmes}}</a>
+				</div>
+				<div id="div_epeugeotProgramsState" role="status"></div>
+			</div><!-- /.tabpanel #climatetab-->
 
 			<!-- Onglet des commandes de l'équipement -->
 			<div role="tabpanel" class="tab-pane" id="commandtab">

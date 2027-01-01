@@ -354,23 +354,73 @@ def describe_programs(programs):
     return ', '.join(texts)
 
 
-def command_programs(status, event):
+def command_programs(status, event, status_at=None, event_at=None):
     """
-    Programmes à joindre à un ordre de climatisation. L'ordre les remplace dans la voiture :
+    Programmes connus, au format des ordres. Un ordre de climatisation les remplace dans la voiture :
     il faut donc renvoyer ceux qui existent déjà, sinon ils seraient effacés.
+    L'API suit l'application et le tableau de bord, les événements suivent les ordres : le plus récent l'emporte.
     """
     live = (((event or {}).get('precond_state') or {}).get('programs')) or {}
-    result = {f'program{slot}': live.get(f'program{slot}') or dict(EMPTY_PROGRAM) for slot in range(1, 5)}
-    if live:
-        return result
+    result = {f'program{slot}': dict(EMPTY_PROGRAM) for slot in range(1, 5)}
+    read = False
     for program in air_conditioning(status).get('programs') or []:
         start = parse_duration((program or {}).get('start'))
         days = dig(program, 'occurence', 'day')
         slot = (program or {}).get('slot')
         if start is None or not days or slot not in (1, 2, 3, 4):
             continue
+        read = True
         result[f'program{slot}'] = {
             'day': [1 if day in days else 0 for day in DAYS],
             'hour': start // 60 % 24, 'minute': start % 60, 'on': 1 if program.get('enabled') else 0,
         }
+    if live and not (read and status_at and event_at and status_at > event_at):
+        return {name: live.get(name) or dict(EMPTY_PROGRAM) for name in result}
     return result
+
+
+def programs_known(status, event):
+    """Faux si Peugeot n'a donné aucun programme : en envoyer effacerait peut-être ceux de la voiture."""
+    return bool(((event or {}).get('precond_state') or {}).get('programs')) or 'programs' in air_conditioning(status)
+
+
+def show_programs(programs):
+    """Les quatre créneaux pour la page de réglage. Une heure vide : créneau libre."""
+    rows = []
+    for slot in range(1, 5):
+        program = programs[f'program{slot}']
+        hour, minute = program.get('hour'), program.get('minute') or 0
+        used = isinstance(hour, int) and 0 <= hour <= 23
+        days = [1 if day else 0 for day in (program.get('day') or [])][:7]
+        rows.append({'time': f'{hour:02d}:{minute:02d}' if used else '', 'days': days + [0] * (7 - len(days)),
+                     'on': 1 if used and program.get('on') else 0})
+    return rows
+
+
+def describe_slots(programs):
+    return ', '.join(
+        f"{row['time']} {' '.join(name for name, day in zip(DAYS_FR, row['days']) if day)}".strip() + ('' if row['on'] else ' (inactif)')
+        for row in show_programs(programs) if row['time'])
+
+
+def read_programs(rows):
+    """Contraire de show_programs, avec contrôle : ValueError si un créneau est incorrect."""
+    if not isinstance(rows, list) or len(rows) != 4:
+        raise ValueError('Quatre créneaux sont attendus')
+    programs = {}
+    for slot, row in enumerate(rows, 1):
+        row = row if isinstance(row, dict) else {}
+        time, days = str(row.get('time') or ''), row.get('days')
+        if time == '':
+            programs[f'program{slot}'] = dict(EMPTY_PROGRAM, day=[0] * 7)
+            continue
+        if not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', time):
+            raise ValueError(f'Programme {slot} : heure incorrecte')
+        if not isinstance(days, list) or len(days) != 7:
+            raise ValueError(f'Programme {slot} : jours incorrects')
+        days = [1 if str(day) == '1' else 0 for day in days]
+        if not any(days):
+            raise ValueError(f'Programme {slot} : choisissez au moins un jour, ou effacez ce programme')
+        programs[f'program{slot}'] = {'day': days, 'hour': int(time[:2]), 'minute': int(time[3:]),
+                                      'on': 1 if str(row.get('on')) == '1' else 0}
+    return programs

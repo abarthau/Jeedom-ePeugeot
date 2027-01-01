@@ -95,7 +95,7 @@ for ($ts = $from; $ts < $until; $ts += $ts < $from + 30 * 86400 ? 3600 : 600) {
 }
 $rowsBefore = count(epeugeotHistory::charges(7800, 0, 2147483647));
 $found = epeugeotHistory::importMeter($ev, false, $until);
-check('historique : deux recharges trouvées, une connue', count($found['added']) == 2 && $found['known'] == 1 && abs($found['added'][0]['kwh'] - 35) < .1 && abs($found['added'][1]['kwh'] - 7.2) < .1);
+check('historique : deux recharges trouvées, deux connues', count($found['added']) == 2 && $found['known'] == 2 && abs($found['added'][0]['kwh'] - 35) < .1 && abs($found['added'][1]['kwh'] - 7.2) < .1);
 check('historique : horaires', abs($found['added'][0]['start'] - $night) <= 3600 && abs($found['added'][0]['end'] - $night - 5 * 3600) <= 3600);
 check('historique : rien changé avant accord', count(epeugeotHistory::charges(7800, 0, 2147483647)) == $rowsBefore);
 epeugeotHistory::importMeter($ev, true, $until);
@@ -121,7 +121,33 @@ for ($day = 0; $day < 20; $day++) {
 }
 check('un relevé par jour : rien d\'inventé', count(epeugeotHistory::importMeter($ev, false, $until)['added']) == 0);
 $socket->past = array();
+DB::$pdo->exec('DELETE FROM epeugeot_meter WHERE eqLogic_id = 7800');
 check('sans historique', epeugeotHistory::importMeter($ev, false, $until)['since'] === null);
+// Charge courte : lissée à l'heure dans Jeedom, visible dans le relevé du plugin. Peugeot n'a rien signalé
+$ev->setConfiguration('meterUnit', 'kWh');
+$socket->setUnite('kWh');
+$day = $base + 20 * 86400;
+$short = function ($_ts) use ($day) {
+  return 3000 + round(.9 * max(0, min(1, ($_ts - $day - 600 * 60) / 1500)) + .2 * max(0, min(1, ($_ts - $day - 900 * 60) / 400)), 2);
+};
+$socket->past = array();
+for ($ts = $day; $ts < $day + 86400; $ts += 60) {
+  $socket->value = $short($ts);
+  epeugeotHistory::sampleMeter($ev, $ts);
+}
+for ($ts = $day; $ts < $day + 86400; $ts += 3600) {
+  $socket->past[$ts] = ($short($ts) + $short($ts + 1800)) / 2;
+}
+$end = $day + 86400;
+$found = epeugeotHistory::importMeter($ev, false, $end, $day - 3600);
+check('charge courte retrouvée', count($found['added']) == 1 && abs($found['added'][0]['kwh'] - .9) < .06 && abs($found['added'][0]['end'] - $day - 625 * 60) <= 120);
+check('recharges vues, avec la raison', array_column($found['seen'], 'state') == array('small', 'new'));
+check('charge tout juste finie : attend', array_column(epeugeotHistory::importMeter($ev, false, $day + 635 * 60, $day - 3600)['seen'], 'state') == array('recent'));
+$rowsBefore = count(epeugeotHistory::charges(7800, 0, 2147483647));
+$since = config::byKey('meterSince7800', 'epeugeot', '');
+$ev->addMeterCharges($end);
+$again = $ev->addMeterCharges($end);
+check('ajout automatique, une seule fois', count(epeugeotHistory::charges(7800, 0, 2147483647)) == $rowsBefore + 1 && count($again['added']) == 0 && end($again['seen'])['state'] == 'known' && config::byKey('meterSince7800', 'epeugeot', '') === $since);
 epeugeotHistory::removeVehicle(7800);
 // Table d'une version précédente : colonne ajoutée sans perdre les recharges
 DB::$pdo->exec('CREATE TABLE old_charge AS SELECT id, eqLogic_id, ext_id, start_ts, end_ts, level_start, level_end, energy, billed, cost, cost_kind, service, place, lat, lon, mode, mileage, hidden, service_kind FROM epeugeot_charge');

@@ -24,6 +24,7 @@ function printEqLogic(_eqLogic) {
   $('a[href="#commandtab"]').parent().toggle(!isWidget) // un widget n'a pas de commande
   $('#div_epeugeotPreview').empty()
   epeugeotWidgetId = isWidget ? _eqLogic.id : null
+  epeugeotProgramsReset(!isService && !isWidget)
   if (isWidget) {
     epeugeotPreview(_eqLogic.configuration)
   }
@@ -91,7 +92,7 @@ $('.epPartsAll').on('click', function () {
   epeugeotSaveParts()
 })
 
-function epeugeotAjax(_data, _success) {
+function epeugeotAjax(_data, _success, _failure) {
   $.ajax({
     type: 'POST',
     url: 'plugins/epeugeot/core/ajax/epeugeot.ajax.php',
@@ -99,11 +100,13 @@ function epeugeotAjax(_data, _success) {
     dataType: 'json',
     error: function (request, status, error) {
       $('#div_epeugeotMeter').empty()
+      if (_failure) _failure()
       handleAjaxError(request, status, error)
     },
     success: function (data) {
       if (data.state != 'ok') {
         $('#div_epeugeotMeter').empty()
+        if (_failure) _failure()
         $.fn.showAlert({ message: data.result, level: 'danger' })
         return
       }
@@ -248,13 +251,20 @@ function epeugeotMeterHistory(_save) {
     }
     add('div', '{{Historique depuis le}} ' + new Date(_result.since * 1000).toLocaleDateString('fr-FR') + ' : ' + _result.added.length + ' {{recharge(s) à ajouter}} ('
       + epeugeotNumber(total) + ' kWh), ' + _result.known + ' {{déjà connue(s), dont}} ' + _result.measured + ' {{à compléter avec la mesure.}}')
-    if (_result.added.length > 0) {
+    if (_result.seen.length > 0) {
+      var states = {
+        'new': '{{à ajouter}}', hidden: '{{retirée de la liste par vous}}', small: '{{ignorée : moins de 0,5 kWh}}',
+        long: '{{ignorée : trop longue pour une recharge}}', slow: '{{ignorée : puissance trop faible, ou relevés trop espacés}}', recent: '{{pas encore comptée : en cours ou finie depuis moins de 30 minutes}}'
+      }
+      var when = function (_ts) { return new Date(_ts * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) }
       var list = add('div', '', 'well well-sm')
-      list.style.cssText = 'max-height:180px;overflow:auto;margin:6px 0;'
-      _result.added.slice().reverse().forEach(function (_charge) {
+      list.style.cssText = 'max-height:220px;overflow:auto;margin:6px 0;'
+      _result.seen.forEach(function (_charge) {
         var minutes = Math.round((_charge.end - _charge.start) / 60)
-        list.appendChild(document.createElement('div')).textContent = new Date(_charge.start * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
-          + ' · ' + Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0') + ' · ' + epeugeotNumber(_charge.kwh) + ' kWh'
+        var line = list.appendChild(document.createElement('div'))
+        line.textContent = when(_charge.start) + ' · ' + Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0') + ' · ' + epeugeotNumber(_charge.kwh) + ' kWh · '
+          + (states[_charge.state] || '{{déjà dans la liste :}} ' + (_charge.service || '{{lieu à choisir}}') + ', ' + when(_charge.charge))
+        if (_charge.state == 'new') line.style.fontWeight = 'bold'
       })
     }
     if (_result.added.length + _result.measured > 0) {
@@ -264,3 +274,176 @@ function epeugeotMeterHistory(_save) {
 }
 
 document.getElementById('bt_epeugeotMeterHistory').addEventListener('click', function () { epeugeotMeterHistory(false) })
+
+/* Programmes de climatisation : lus dans la voiture, modifiés ici, puis renvoyés tous les quatre ensemble */
+var epeugeotProgramsCall = 0 // change à chaque demande : une réponse en retard est ignorée
+var epeugeotProgramsEdited = false
+// Lecture quand l'onglet s'affiche, quelle que soit la façon dont Jeedom l'ouvre
+var epeugeotProgramsSeen = new IntersectionObserver(function (_entries) {
+  if (_entries[_entries.length - 1].isIntersecting && document.getElementById('div_epeugeotPrograms').childElementCount == 0) epeugeotProgramsRead(false)
+})
+
+function epeugeotProgramsReset(_vehicle) {
+  epeugeotProgramsCall++
+  epeugeotProgramsEdited = false
+  $('#div_epeugeotPrograms').empty()
+  $('#bt_epeugeotProgramsSend').hide()
+  epeugeotProgramsState('')
+  epeugeotProgramsSeen.disconnect()
+  if (_vehicle) epeugeotProgramsSeen.observe(document.getElementById('climatetab'))
+  else if ($('#climatetab').hasClass('active')) document.querySelector('a[href="#eqlogictab"]').click()
+}
+
+function epeugeotProgramsState(_text, _level) {
+  $('#div_epeugeotProgramsState').attr('class', _text && _level ? 'alert alert-' + _level : '').text(_text)
+}
+
+function epeugeotProgramsBusy(_busy) {
+  $('#bt_epeugeotProgramsSend, #bt_epeugeotProgramsRead').toggleClass('disabled', _busy)
+  $('#div_epeugeotPrograms').find('input, button').prop('disabled', _busy)
+}
+
+function epeugeotProgramsShow(_result) {
+  var box = document.getElementById('div_epeugeotPrograms')
+  box.textContent = ''
+  epeugeotProgramsEdited = false
+  _result.programs.forEach(function (_program, _index) {
+    var add = function (_parent, _tag, _text) {
+      var element = _parent.appendChild(document.createElement(_tag))
+      if (_text) element.textContent = _text
+      return element
+    }
+    var row = add(box, 'div')
+    row.className = 'epSlot'
+    add(row, 'b', '{{Programme}} ' + (_index + 1))
+    var time = add(row, 'input')
+    time.type = 'time'
+    time.className = 'form-control'
+    time.value = _program.time
+    time.setAttribute('aria-label', '{{Heure du programme}} ' + (_index + 1))
+    var days = add(row, 'span')
+    days.className = 'epDays'
+    ;['{{Lun}}', '{{Mar}}', '{{Mer}}', '{{Jeu}}', '{{Ven}}', '{{Sam}}', '{{Dim}}'].forEach(function (_day, _rank) {
+      var button = add(days, 'button', _day)
+      button.type = 'button'
+      button.setAttribute('aria-pressed', _program.days[_rank] == 1)
+      button.addEventListener('click', function () {
+        this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') != 'true')
+        epeugeotProgramsEdited = true
+      })
+    })
+    var label = add(row, 'label')
+    var on = add(label, 'input')
+    on.type = 'checkbox'
+    on.checked = _program.on == 1
+    add(label, 'span', ' {{Actif}}')
+    var clear = add(row, 'button', '{{Effacer}}')
+    clear.type = 'button'
+    clear.className = 'btn btn-default btn-sm'
+    clear.addEventListener('click', function () {
+      time.value = ''
+      on.checked = false
+      days.querySelectorAll('button').forEach(function (_button) { _button.setAttribute('aria-pressed', 'false') })
+      epeugeotProgramsEdited = true
+    })
+    // Une heure saisie dans un créneau libre : sans doute pour s'en servir
+    time.addEventListener('change', function () {
+      if (_program.time == '' && time.value != '' && !time.dataset.used) on.checked = true
+      time.dataset.used = '1'
+      epeugeotProgramsEdited = true
+    })
+    on.addEventListener('change', function () { epeugeotProgramsEdited = true })
+  })
+  $('#bt_epeugeotProgramsSend').show()
+}
+
+function epeugeotProgramsRead(_refresh) {
+  var call = ++epeugeotProgramsCall
+  var id = $('.eqLogicAttr[data-l1key=id]').value()
+  var failed = function () {
+    if (call != epeugeotProgramsCall) return
+    epeugeotProgramsBusy(false)
+    epeugeotProgramsState('')
+  }
+  var show = function (_result) {
+    if (call != epeugeotProgramsCall) return
+    epeugeotProgramsShow(_result)
+    epeugeotProgramsBusy(false)
+    if (_result.state == 'sending') return epeugeotProgramsFollow(call, id, Date.now())
+    if (!_result.known) epeugeotProgramsState("{{Peugeot n'a pas donné les programmes de la voiture. Si vous en avez déjà, ils seront remplacés par ceux de cette page : vérifiez-les d'abord dans l'application Peugeot.}}", 'warning')
+    else epeugeotProgramsState('{{Programmes connus de Peugeot, lus le}} ' + new Date(_result.polled * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))
+  }
+  epeugeotProgramsBusy(true)
+  epeugeotProgramsState('{{Lecture en cours...}}')
+  epeugeotAjax({ action: 'programs', id: id, refresh: _refresh ? 1 : 0 }, function (_result) {
+    if (!_refresh) return show(_result)
+    // Nouvelle lecture chez Peugeot : quelques secondes
+    var tries = 0
+    var again = function () {
+      if (call != epeugeotProgramsCall) return
+      epeugeotAjax({ action: 'programs', id: id }, function (_new) {
+        if (_new.polled > _result.polled) return show(_new)
+        if (++tries < 8) return setTimeout(again, 2500)
+        show(_new)
+        if (call == epeugeotProgramsCall) epeugeotProgramsState("{{Peugeot n'a pas répondu : voici les derniers programmes connus.}}", 'warning')
+      }, failed)
+    }
+    setTimeout(again, 2500)
+  }, failed)
+}
+
+/* Attend la réponse de la voiture : jusqu'à deux minutes si elle est en veille */
+function epeugeotProgramsFollow(_call, _id, _since) {
+  epeugeotProgramsBusy(true)
+  epeugeotProgramsState("{{Programmes envoyés, réponse de la voiture attendue. Cela peut prendre deux minutes.}}", 'info')
+  setTimeout(function () {
+    if (_call != epeugeotProgramsCall) return
+    epeugeotAjax({ action: 'programs', id: _id }, function (_result) {
+      if (_call != epeugeotProgramsCall) return
+      if (_result.state == 'sending' && Date.now() - _since < 240000) return epeugeotProgramsFollow(_call, _id, _since)
+      epeugeotProgramsBusy(false)
+      if (_result.state == 'done') {
+        epeugeotProgramsShow(_result)
+        epeugeotProgramsState('{{La voiture a accepté les programmes.}}', 'success')
+      } else {
+        // Ce qui a été saisi reste à l'écran, pour réessayer
+        epeugeotProgramsState('{{Programmes non enregistrés dans la voiture.}} ' + _result.text, 'danger')
+      }
+    }, function () {
+      if (_call != epeugeotProgramsCall) return
+      epeugeotProgramsBusy(false)
+      epeugeotProgramsState('{{Réponse de la voiture inconnue : relisez les programmes dans un instant.}}', 'warning')
+    })
+  }, 3000)
+}
+
+document.getElementById('bt_epeugeotProgramsRead').addEventListener('click', function () {
+  if (epeugeotProgramsEdited && !confirm('{{Vos modifications non envoyées seront perdues. Continuer ?}}')) return
+  epeugeotProgramsRead(true)
+})
+
+document.getElementById('bt_epeugeotProgramsSend').addEventListener('click', function () {
+  var programs = $('#div_epeugeotPrograms .epSlot').toArray().map(function (_row) {
+    return {
+      time: _row.querySelector('input[type=time]').value,
+      days: Array.from(_row.querySelectorAll('.epDays button')).map(function (_button) { return _button.getAttribute('aria-pressed') == 'true' ? 1 : 0 }),
+      on: _row.querySelector('input[type=checkbox]').checked ? 1 : 0
+    }
+  })
+  var wrong = programs.findIndex(function (_program) { return (_program.time == '') != (_program.days.indexOf(1) < 0) || (_program.time == '' && _program.on) })
+  if (wrong >= 0) {
+    epeugeotProgramsState('{{Programme}} ' + (wrong + 1) + " : {{choisissez une heure et au moins un jour, ou effacez-le.}}", 'warning')
+    return
+  }
+  var call = ++epeugeotProgramsCall
+  var id = $('.eqLogicAttr[data-l1key=id]').value()
+  epeugeotProgramsBusy(true)
+  epeugeotProgramsState('{{Envoi en cours...}}', 'info')
+  epeugeotAjax({ action: 'savePrograms', id: id, programs: JSON.stringify(programs) }, function () {
+    if (call == epeugeotProgramsCall) epeugeotProgramsFollow(call, id, Date.now())
+  }, function () {
+    if (call != epeugeotProgramsCall) return
+    epeugeotProgramsBusy(false)
+    epeugeotProgramsState('{{Programmes non envoyés.}}', 'danger')
+  })
+})

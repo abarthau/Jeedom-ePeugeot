@@ -47,6 +47,9 @@ STOP_RETRY = 300         # nouvel essai si la charge continue
 LIMIT_RETRY = 900        # nouvel essai d'arrêt de charge si la limite reste dépassée
 
 
+PROGRAMS_LABEL = 'Programmes de climatisation'
+
+
 def mask(vin):
     return '...' + str(vin)[-4:]
 
@@ -95,6 +98,9 @@ class Vehicle:
         self.stop_read = 0
         self.stop_sent = False
         self.stop_next = 0
+        self.programs_sent = None     # (programmes, date) acceptés par la voiture
+        self.programs_pending = None  # programmes envoyés, sans réponse pour l'instant
+        self.programs_state = ('', '')
 
     @property
     def active(self):
@@ -257,6 +263,8 @@ class Daemon:
                     del vehicle.live[group]
                 else:
                     values.update({name: value for name, value in live.items() if name in values})
+        if 'precond_programs' in values:
+            values['precond_programs'] = mapper.describe_slots(self.programs(vehicle))
         values['online'] = 1
         values.update(self.extras(vehicle, values))
         self.send_values(vehicle, values)
@@ -450,11 +458,59 @@ class Daemon:
         vehicle = self.vehicles.get(vin)
         if not vehicle:
             return
-        self.send_values(vehicle, {'command_status': f'{label} : {text}'})
+        values = {'command_status': f'{label} : {text}'}
+        if label == PROGRAMS_LABEL:
+            vehicle.programs_state = ('sending' if not done else 'done' if ok else 'failed', text)
+            if done:
+                pending, vehicle.programs_pending = vehicle.programs_pending, None
+                if ok and pending:
+                    # La voiture les a acceptés : ils comptent avant même que Peugeot les redonne
+                    vehicle.programs_sent = (pending, datetime.now(timezone.utc))
+                    values['precond_programs'] = mapper.describe_slots(pending)
+        self.send_values(vehicle, values)
         if done and ok:
             vehicle.next_poll = min(vehicle.next_poll, time.time() + 10)
 
     # -- commandes ---------------------------------------------------------------
+
+    def programs(self, vehicle):
+        """Programmes de climatisation de la voiture, selon la source la plus récente."""
+        status_at = vehicle.stamps.get('precond')
+        event_at = vehicle.event_key[0] if vehicle.event_key else None
+        if vehicle.programs_sent:
+            sent, at = vehicle.programs_sent
+            live = ((vehicle.event.get('precond_state') or {}).get('programs')) and event_at and event_at > at
+            read = mapper.programs_known(vehicle.status, {}) and status_at and status_at > at
+            if not live and not read:
+                return sent
+            vehicle.programs_sent = None
+        return mapper.command_programs(vehicle.status, vehicle.event, status_at, event_at)
+
+    def show_programs(self, vehicle):
+        if not vehicle.status:
+            raise PsaError("État du véhicule pas encore lu : réessayez dans un instant")
+        state, text = vehicle.programs_state
+        return {'programs': mapper.show_programs(vehicle.programs_pending or self.programs(vehicle)), 'state': state, 'text': text,
+                'known': bool(vehicle.programs_sent) or mapper.programs_known(vehicle.status, vehicle.event), 'polled': vehicle.last_poll}
+
+    def save_programs(self, vehicle, rows):
+        if not vehicle.status:
+            raise PsaError("État du véhicule pas encore lu : réessayez dans un instant")
+        if vehicle.programs_pending:
+            raise PsaError('Un envoi est déjà en cours : attendez la réponse de la voiture')
+        try:
+            programs = mapper.read_programs(rows)
+        except ValueError as e:
+            raise PsaError(str(e))
+        vehicle.programs_pending = programs
+        vehicle.programs_state = ('sending', 'Envoyée')
+        try:
+            # L'état de la climatisation accompagne toujours les programmes : il est renvoyé tel quel
+            self.remote.send(vehicle.vin, '/ThermalPrecond', {
+                'asap': 'activate' if vehicle.values.get('precond') else 'deactivate', 'programs': programs}, PROGRAMS_LABEL)
+        except Exception:
+            vehicle.programs_pending, vehicle.programs_state = None, ('', '')
+            raise
 
     def charge_program(self, vehicle):
         """Heure de charge différée déjà réglée : elle accompagne obligatoirement chaque ordre de charge."""
@@ -502,7 +558,7 @@ class Daemon:
         elif name in ('precond_start', 'precond_stop'):
             start = name == 'precond_start'
             request = ('/ThermalPrecond', {'asap': 'activate' if start else 'deactivate',
-                                           'programs': mapper.command_programs(vehicle.status, vehicle.event)},
+                                           'programs': vehicle.programs_pending or self.programs(vehicle)},
                        'Démarrer la climatisation' if start else 'Arrêter la climatisation')
         elif name in ('lock', 'unlock'):
             request = ('/Doors', {'action': name}, 'Verrouiller' if name == 'lock' else 'Déverrouiller')
@@ -569,6 +625,13 @@ class Daemon:
                 raise PsaError('Véhicule inconnu du démon : vérifiez que son équipement est activé')
             self.command(vehicle, request.get('cmd'), request.get('value'))
             return {}
+        if action in ('programs', 'save_programs'):
+            vehicle = self.vehicles.get(request.get('vin'))
+            if not vehicle:
+                raise PsaError('Véhicule inconnu du démon : vérifiez que son équipement est activé')
+            if action == 'save_programs':
+                self.save_programs(vehicle, request.get('programs'))
+            return self.show_programs(vehicle)
         raise PsaError(f'Action inconnue : {action}')
 
     def list_vehicles(self):

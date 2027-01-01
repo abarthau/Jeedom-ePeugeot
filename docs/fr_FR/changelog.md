@@ -7,6 +7,8 @@
 - Panneau : période **Tout**, dates au choix avec une fin libre, choix retenu pour la prochaine visite, et date des premières données connues.
 - Bilans : durée au choix pour les graphiques et le tableau (12 derniers mois, une année, tous les mois, comparaison des années), avec une ligne de total.
 - Widget **Complet** : les boutons et les infos sont en symboles, pour un widget bien plus court. Le nom s'affiche au survol, ou d'un appui sur l'info.
+- Nouvel onglet **Préconditionnement** dans la page du véhicule : lire les quatre programmes de climatisation de la voiture, les modifier et les renvoyer.
+- Compteur de la prise : les charges courtes sont retrouvées, grâce au relevé fait chaque minute par le plugin. La recherche montre tout ce que le compteur a vu, et pourquoi une charge est ignorée. Option pour ajouter seul les recharges que Peugeot n'a pas signalées.
 
 ## 1.3.3
 

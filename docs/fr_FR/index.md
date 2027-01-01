@@ -144,7 +144,9 @@ Le compteur doit mesurer **seulement la voiture**. Une valeur incohérente avec 
 
 **Retrouver les recharges passées**
 
-Si la commande du compteur est historisée, cliquez sur **Chercher les recharges passées**. Le plugin lit jusqu'à trois ans d'historique et montre ce qu'il a trouvé. Rien n'est ajouté avant votre accord.
+Si la commande du compteur est historisée, cliquez sur **Voir les recharges du compteur**. Le plugin lit jusqu'à trois ans d'historique, et son propre relevé des 40 derniers jours. Il montre tout ce que le compteur a vu : à ajouter, déjà dans la liste, ou ignoré avec la raison. Rien n'est ajouté avant votre accord.
+
+Peugeot ne signale pas toujours les charges courtes. Cochez **Ajouter seul les recharges que Peugeot n'a pas signalées** pour que le plugin les ajoute chaque heure. Une charge compte à partir de 0,5 kWh, 30 minutes après sa fin.
 
 - Les recharges déjà connues ne sont pas ajoutées une deuxième fois. Celles qui étaient estimées reçoivent la mesure du compteur.
 - Les mois couverts par le compteur n'utilisent plus l'estimation tirée des trajets.
@@ -233,6 +235,20 @@ Les réglages sont à gauche et l'aperçu à droite (au-dessus sur un petit écr
 
 - **Taille** : largeur et hauteur en pixels. La taille saisie s'applique partout, et la souris ne la change plus dans le Design. Laissez une case vide pour une taille automatique, modifiable dans le Design. La jauge et la voiture s'adaptent à la place disponible ; pour les autres modèles, une hauteur trop petite ajoute un défilement.
 - **À afficher** : décochez ce que vous ne voulez pas voir. Un bouton décoché est vraiment retiré de la page, utile pour **Déverrouiller** sur une tablette partagée.
+
+## Programmer le préconditionnement
+
+La page du véhicule a un onglet **Préconditionnement**. Il montre les quatre programmes de climatisation enregistrés dans la voiture.
+
+![Programmes de climatisation](../images/climate.png)
+
+1. Réglez l'heure où vous montez dans la voiture, puis les jours. **Actif** met le programme en service.
+2. Cliquez sur **Envoyer au véhicule**. La réponse peut prendre deux minutes si la voiture est en veille.
+3. Attendez le message **La voiture a accepté les programmes**. Sans lui, rien n'a changé dans la voiture.
+
+Il faut avoir activé les commandes à distance. Les quatre programmes partent ensemble et remplacent ceux de la voiture ; une climatisation en marche n'est pas arrêtée. Si vous venez de changer un programme dans l'application Peugeot, cliquez d'abord sur **Relire les programmes**.
+
+D'après la notice du Rifter, la climatisation démarre environ 45 minutes avant l'heure si la voiture est branchée, 20 minutes sinon, et continue 10 minutes après. La voiture doit être verrouillée, contact coupé. Débranchée, il lui faut plus de 50 % de batterie. Après deux préconditionnements sans reprendre la voiture débranchée, elle désactive le programme.
 
 ### Savoir si la charge partira toute seule
 

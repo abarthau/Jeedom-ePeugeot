@@ -522,6 +522,9 @@ class epeugeot extends eqLogic {
       }
       try {
         epeugeotHistory::sampleMeter($eqLogic);
+        if (date('i') == 17 && $eqLogic->getConfiguration('meterAuto') == 1) {
+          $eqLogic->addMeterCharges();
+        }
       } catch (Throwable $e) {
         // Pas d'erreur chaque minute dans le journal : le bouton « Vérifier » et la fin de la recharge la signalent
         log::add(__CLASS__, 'debug', $e->getMessage());
@@ -537,6 +540,17 @@ class epeugeot extends eqLogic {
         }
       }
     }
+  }
+
+  /** Ajoute les recharges récentes que seul le compteur a vues. Peugeot signale rarement les plus courtes. */
+  public function addMeterCharges($_now = null) {
+    $now = $_now === null ? time() : $_now;
+    $result = epeugeotHistory::importMeter($this, true, $now, $now - 3 * 86400);
+    if (count($result['added']) + $result['measured'] > 0) {
+      log::add(__CLASS__, 'info', $this->getName() . ' : ' . count($result['added']) . ' recharge(s) ajoutée(s) d\'après le compteur');
+      $this->storeValues(epeugeotHistory::totals($this->getId()));
+    }
+    return $result;
   }
 
   public static function cronDaily() {

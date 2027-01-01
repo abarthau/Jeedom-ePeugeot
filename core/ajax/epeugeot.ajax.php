@@ -94,6 +94,21 @@ try {
       }
       ajax::success(array('value' => round($meter['value'], 3), 'power' => $meter['power']));
       break;
+    case 'programs':
+    case 'savePrograms':
+      $vehicle = eqLogic::byId(init('id'));
+      if (!is_object($vehicle) || $vehicle->getEqType_name() != 'epeugeot' || $vehicle->isWidget() || $vehicle->isService()) {
+        throw new Exception(__('Véhicule introuvable', __FILE__));
+      }
+      $vin = $vehicle->getLogicalId();
+      if (init('action') == 'savePrograms') {
+        ajax::success(epeugeot::request(array('action' => 'save_programs', 'vin' => $vin, 'programs' => json_decode(init('programs'), true))));
+      }
+      if (init('refresh') == 1) {
+        epeugeot::request(array('action' => 'command', 'vin' => $vin, 'cmd' => 'refresh'));
+      }
+      ajax::success(epeugeot::request(array('action' => 'programs', 'vin' => $vin), 20));
+      break;
     case 'addWidget':
       ajax::success(epeugeot::addWidget());
       break;

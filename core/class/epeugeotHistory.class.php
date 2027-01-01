@@ -14,6 +14,7 @@ class epeugeotHistory {
   const MARGIN = 1800;
   /** Les relevés du compteur ne servent qu'à mesurer les recharges, dont la plus longue absence suivie est de 30 jours */
   const METER_DAYS = 40;
+  const METER_MIN = .5; // kWh : en dessous, ce n'est pas compté comme une recharge
   /** Recharges passées cherchées dans l'historique Jeedom */
   const METER_MONTHS = 36;
   /** Dix ans de bilans au plus */
@@ -592,26 +593,46 @@ class epeugeotHistory {
   }
 
   /** Recharges visibles dans l'historique Jeedom du compteur : start, end, kwh. */
-  public static function meterSessions($_eqLogic, $_now) {
+  public static function meterSessions($_eqLogic, $_now, $_from = null) {
     $meter = $_eqLogic->meter();
     if ($meter === null) {
       throw new Exception(__('Choisissez le compteur, puis sauvegardez', __FILE__));
     }
-    $sessions = array();
+    $sessions = $ignored = array();
     $session = $last = $previous = $since = null;
-    $finish = function () use (&$session, &$sessions) {
-      if ($session !== null && $session['kwh'] >= 1 && $session['kwh'] <= 150 && $session['end'] - $session['start'] <= 48 * 3600) {
+    $finish = function () use (&$session, &$sessions, &$ignored) {
+      if ($session !== null) {
         $session['kwh'] = round($session['kwh'], 2);
-        $sessions[] = $session;
+        if ($session['kwh'] < self::METER_MIN) {
+          $ignored[] = array('why' => 'small') + $session;
+        } elseif ($session['kwh'] > 150 || $session['end'] - $session['start'] > 48 * 3600) {
+          $ignored[] = array('why' => 'long') + $session;
+        } else {
+          $sessions[] = $session;
+        }
       }
       $session = null;
     };
-    for ($ts = strtotime('-' . self::METER_MONTHS . ' months', $_now); $ts < $_now; $ts = $next) {
+    // Jeedom lisse son historique à une valeur par heure, ce qui efface une charge courte : le relevé du plugin,
+    // fait chaque minute, est préféré dès qu'il existe
+    $own = self::one('SELECT MIN(`ts`) AS `ts` FROM `epeugeot_meter` WHERE `eqLogic_id` = :id AND `source` = :source', array('id' => $_eqLogic->getId(), 'source' => $meter['source']));
+    $own = ($own === null || $own['ts'] === null) ? PHP_INT_MAX : intval($own['ts']);
+    $same = null;
+    for ($ts = $_from === null ? strtotime('-' . self::METER_MONTHS . ' months', $_now) : $_from; $ts < $_now; $ts = $next) {
       $next = min($_now, strtotime('+1 month', $ts)); // mois par mois : un historique peut être très long
       $points = array();
-      foreach ($meter['cmd']->getHistory(date('Y-m-d H:i:s', $ts), date('Y-m-d H:i:s', $next)) as $history) {
-        if (is_numeric($history->getValue())) {
+      foreach ($ts < $own ? $meter['cmd']->getHistory(date('Y-m-d H:i:s', $ts), date('Y-m-d H:i:s', $next)) : array() as $history) {
+        if (is_numeric($history->getValue()) && strtotime($history->getDatetime()) < $own) {
           $points[strtotime($history->getDatetime())] = $history->getValue() * $meter['factor'];
+        }
+      }
+      if ($next >= $own) {
+        foreach (self::query('SELECT `ts`, `raw` FROM `epeugeot_meter` WHERE `eqLogic_id` = :id AND `source` = :source AND `ts` >= :start AND `ts` <= :end ORDER BY `ts`',
+          array('id' => $_eqLogic->getId(), 'source' => $meter['source'], 'start' => $ts, 'end' => $next)) as $row) {
+          // Seuls les changements comptent : la durée entre deux donne la puissance réelle
+          if ($same === null || abs($row['raw'] - $same) > .00001) {
+            $points[intval($row['ts'])] = $same = floatval($row['raw']);
+          }
         }
       }
       ksort($points);
@@ -634,6 +655,9 @@ class epeugeotHistory {
             $finish();
           }
           if ($session === null) {
+            if (count($ignored) > 0 && end($ignored)['end'] == $last['ts'] && end($ignored)['why'] == 'slow') {
+              array_pop($ignored); // c'était le début de cette charge
+            }
             // Début de la charge, compris dans l'intervalle d'avant
             $near = $previous !== null && $previous['gain'] > .05 && $previous['gain'] <= 1;
             $session = array('start' => $near && $previous['length'] <= 3700 ? $previous['ts'] : $last['ts'], 'end' => $at, 'kwh' => $near ? $previous['gain'] : 0);
@@ -649,6 +673,8 @@ class epeugeotHistory {
           } else {
             $session['pause'] += $gain;
           }
+        } elseif ($gain >= .3) {
+          $ignored[] = array('why' => 'slow', 'start' => $last['ts'], 'end' => $at, 'kwh' => round($gain, 2));
         }
         $previous = array('ts' => $last['ts'], 'gain' => $gain, 'length' => $length);
         $last = $row;
@@ -657,8 +683,10 @@ class epeugeotHistory {
     // Une charge peut-être encore en cours est laissée au suivi normal
     if ($session !== null && $session['end'] < $_now - self::MARGIN) {
       $finish();
+    } elseif ($session !== null) {
+      $ignored[] = array('why' => 'recent', 'kwh' => round($session['kwh'], 2)) + $session;
     }
-    return array('since' => $since, 'sessions' => array_map(function ($_session) {
+    return array('since' => $since, 'ignored' => $ignored, 'sessions' => array_map(function ($_session) {
       unset($_session['pause']);
       return $_session;
     }, $sessions));
@@ -668,10 +696,11 @@ class epeugeotHistory {
    * Compare l'historique du compteur aux recharges connues. Celles qui manquent sont ajoutées, celles de la maison
    * sans mesure sont complétées. $_save = false : ne change rien, pour montrer le résultat avant.
    */
-  public static function importMeter($_eqLogic, $_save, $_now = null) {
+  public static function importMeter($_eqLogic, $_save, $_now = null, $_from = null) {
     $id = $_eqLogic->getId();
-    $found = self::meterSessions($_eqLogic, $_now === null ? time() : $_now);
-    $result = array('since' => $found['since'], 'known' => 0, 'measured' => 0, 'added' => array());
+    $found = self::meterSessions($_eqLogic, $_now === null ? time() : $_now, $_from);
+    $result = array('since' => $found['since'], 'known' => 0, 'measured' => 0, 'added' => array(), 'seen' => array());
+    $tariffs = self::tariffs();
     // Recharges retirées de la liste comprises : elles ne doivent pas revenir
     $charges = array();
     foreach (self::query('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id', array('id' => $id)) as $charge) {
@@ -689,11 +718,22 @@ class epeugeotHistory {
       }
       if ($best === null) {
         $result['added'][] = $session;
+        $result['seen'][] = $session + array('state' => 'new');
       } else {
         $result['known']++;
+        $charge = $charges[$best];
+        $result['seen'][] = $session + array('state' => $charge['hidden'] == 1 ? 'hidden' : 'known', 'charge' => intval($charge['start_ts']),
+          'service' => isset($tariffs[$charge['service']]) ? $tariffs[$charge['service']]['name'] : '');
         $sums[$best] = (isset($sums[$best]) ? $sums[$best] : 0) + $session['kwh'];
       }
     }
+    foreach ($found['ignored'] as $session) {
+      $result['seen'][] = array('start' => $session['start'], 'end' => $session['end'], 'kwh' => $session['kwh'], 'state' => $session['why']);
+    }
+    usort($result['seen'], function ($_a, $_b) {
+      return $_b['start'] - $_a['start'];
+    });
+    $result['seen'] = array_slice($result['seen'], 0, 60);
     foreach ($sums as $chargeId => $kwh) {
       $charge = $charges[$chargeId];
       if ($charge['service'] == 'home' && $charge['billed'] === null && $charge['metered'] === null && $charge['end_ts'] !== null && self::plausible($kwh, $charge['energy'])) {
@@ -710,7 +750,9 @@ class epeugeotHistory {
           'service_kind' => 'meter', 'metered' => $session['kwh']));
       }
       // Depuis cette date, les recharges à la maison sont mesurées : plus besoin de les déduire des trajets
-      config::save('meterSince' . $id, $found['since'], self::PLUGIN);
+      if ($_from === null) {
+        config::save('meterSince' . $id, $found['since'], self::PLUGIN);
+      }
       self::reprice(null, true);
     }
     return $result;
