@@ -345,7 +345,7 @@ class Daemon:
             raise PsaError(str(e)) from e
         finally:
             self.evc_save()
-        return {'code': False, 'count': self.read_charges(force=True)}
+        return dict({'code': False, 'count': self.read_charges(force=True)}, **self.evcnet.found)
 
     def send_values(self, vehicle, values):
         vehicle.values.update(values)
@@ -490,7 +490,7 @@ class Daemon:
         if action == 'evc_sync':
             if self.evcnet.state == 'off':
                 raise PsaError('Compte de recharge non connecté : voir la configuration du plugin')
-            return {'count': self.read_charges(force=True)}
+            return dict({'count': self.read_charges(force=True)}, **self.evcnet.found)
         if action == 'login':
             self.api.login(request.get('country') or self.country, request.get('code') or '')
             self.remote.close()

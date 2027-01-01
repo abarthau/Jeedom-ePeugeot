@@ -127,5 +127,8 @@ try {
 } catch (Exception $e) {
   check('démon arrêté signalé', strpos($e->getMessage(), 'démon') !== false);
 }
+require __DIR__ . '/attribution.php';
+require __DIR__ . '/ajax.php';
+
 echo $failures == 0 ? "\nTous les tests passent\n" : "\n$failures échec(s)\n";
 exit($failures == 0 ? 0 : 1);

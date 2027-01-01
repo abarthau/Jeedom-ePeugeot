@@ -262,6 +262,7 @@ class FakePortal:
         self.sessions, self.posts, self.queries = {}, [], []
         self.evil = False
         self.no_overview = False
+        self.broken_card = 'aucune'
         self.rows = {'501': [self.row(11, 20.5, 8.2, 'FR-EMO-C123'), dict(self.row(12, 3, 1, 'FR-EMO-C123'), ENDDATE_ISO=None)],
                      '502': [self.row(13, 7, None, 'FR-EMO-C999')]}
         fake = self
@@ -321,6 +322,9 @@ class FakePortal:
         if path == '/2fa':
             return http.reply(200, self.CODE)
         if path == '/api/ajax':
+            calls = json.loads(query['requests'])
+            if self.broken_card in [call['params'].get('cardId') for call in calls.values()]:
+                return http.reply(500)
             return http.reply(200, json.dumps(self.ajax(json.loads(query['requests'])) if state == 'ok' else []))
         if state != 'ok':
             return http.reply(302, location=base + '/Login/Login')

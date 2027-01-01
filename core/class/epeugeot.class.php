@@ -213,6 +213,7 @@ class epeugeot extends eqLogic {
     config::save('evcUser', trim($_user), __CLASS__);
     config::save('evcCard', trim($_card), __CLASS__);
     config::save('evcSession', '', __CLASS__);
+    config::save('evcSynced', '', __CLASS__);
     config::save('evcNoEquipment', '', __CLASS__);
     if ($_password != '') {
       config::save('evcPassword', $_password, __CLASS__);
@@ -221,7 +222,7 @@ class epeugeot extends eqLogic {
   }
 
   public static function evcForget() {
-    foreach (array('evcUrl', 'evcUser', 'evcPassword', 'evcCard', 'evcSession') as $key) {
+    foreach (array('evcUrl', 'evcUser', 'evcPassword', 'evcCard', 'evcSession', 'evcSynced') as $key) {
       config::save($key, '', __CLASS__);
     }
     self::updateService(array('service_connected' => 0), false);
@@ -292,7 +293,9 @@ class epeugeot extends eqLogic {
       case 'trips':
         $eqLogic = eqLogic::byLogicalId($_message['vin'], __CLASS__);
         if (is_object($eqLogic)) {
-          $eqLogic->storeValues(epeugeotHistory::importTrips($eqLogic, $_message['trips']));
+          epeugeotHistory::importTrips($eqLogic, $_message['trips']);
+          epeugeotHistory::attribute($eqLogic);
+          $eqLogic->storeValues(epeugeotHistory::totals($eqLogic->getId()));
         }
         return array();
       case 'charges':
@@ -304,6 +307,13 @@ class epeugeot extends eqLogic {
         return array();
       case 'service':
         self::updateService($_message['values'] + array('service_connected' => 1, 'service_synced' => date('d/m/Y H:i')));
+        // Toutes les recharges du service sont arrivées : les autres peuvent être attribuées à la maison
+        $eqLogic = self::chargedVehicle();
+        if (is_object($eqLogic) && !empty($_message['values']['total_count'])) {
+          config::save('evcSynced', time(), __CLASS__);
+          epeugeotHistory::attribute($eqLogic);
+          $eqLogic->storeValues(epeugeotHistory::totals($eqLogic->getId()));
+        }
         return array();
       case 'auth':
         self::handleAuth($_message);
@@ -503,6 +513,11 @@ class epeugeot extends eqLogic {
       'last_charge_cost' => array('Dernière recharge : coût', 'numeric', array('unite' => '€')),
       'month_distance' => array('Distance du mois', 'numeric', array('unite' => 'km')),
       'month_cost' => array('Coût des recharges du mois', 'numeric', array('unite' => '€')),
+      'month_home_energy' => array('Recharges à la maison du mois : énergie', 'numeric', array('unite' => 'kWh')),
+      'month_home_cost' => array('Recharges à la maison du mois : coût', 'numeric', array('unite' => '€')),
+      'year_cost' => array('Coût des recharges de l\'année', 'numeric', array('unite' => '€')),
+      'year_home_energy' => array('Recharges à la maison de l\'année : énergie', 'numeric', array('unite' => 'kWh')),
+      'year_home_cost' => array('Recharges à la maison de l\'année : coût', 'numeric', array('unite' => '€')),
       'privacy' => array('Mode privé', 'binary', $hidden),
       'online' => array('Données disponibles', 'binary', $hidden),
       'remote_state' => array('Commandes à distance actives', 'binary', $hidden),
@@ -574,7 +589,8 @@ class epeugeot extends eqLogic {
       'Batterie' => array('battery_level', 'autonomy', 'battery_energy', 'battery_capacity', 'battery_soh', 'battery_resistance', 'battery_12v'),
       'Charge' => array('plugged', 'charging', 'charge_start', 'charge_stop', 'charging_status', 'charging_mode', 'charging_rate', 'charging_remaining', 'charging_end',
         'charge_start_time', 'charge_start_time_set', 'charge_limit', 'charge_limit_set', 'charging_type', 'charge_daily', 'charge_trip',
-        'last_charge_energy', 'last_charge_cost', 'month_cost'),
+        'last_charge_energy', 'last_charge_cost', 'month_cost',
+        'month_home_energy', 'month_home_cost', 'year_cost', 'year_home_energy', 'year_home_cost'),
       'Climatisation' => array('precond', 'precond_start', 'precond_stop', 'precond_status', 'precond_programs', 'outside_temp'),
       'Portes' => array('locked', 'lock', 'unlock', 'alarm', 'doors_open', 'door_driver', 'door_passenger', 'door_rear_left', 'door_rear_right',
         'door_trunk', 'door_rear_window', 'door_roof_window'),

@@ -29,7 +29,7 @@ function epeugeot_update() {
 }
 
 function epeugeot_remove() {
-  foreach (array('session', 'evcPassword', 'evcSession', 'evcNoEquipment') as $key) {
+  foreach (array('session', 'evcPassword', 'evcSession', 'evcNoEquipment', 'evcSynced') as $key) {
     config::remove($key, 'epeugeot');
   }
   epeugeotHistory::dropTables();

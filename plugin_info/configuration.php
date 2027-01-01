@@ -105,7 +105,7 @@ if (!isConnect('admin')) {
     <div class="alert alert-info">{{Ces prix servent à calculer le coût affiché dans le panneau Trajets et recharges. Remplissez seulement ce qui vous concerne : le reste peut rester vide.}}</div>
 
     <h4 class="col-md-offset-1"><i class="fas fa-home"></i> {{À la maison}}</h4>
-    <div class="alert alert-warning" id="div_epNoHome" style="display:none;">{{Jeedom ne sait pas où est votre maison : il ne peut pas reconnaître les recharges à domicile. Renseignez la latitude et la longitude dans Réglages, Système, Configuration, Informations.}}</div>
+    <div class="alert alert-warning" id="div_epNoHome" style="display:none;">{{Jeedom ne sait pas où est votre maison. Les recharges à domicile seront seulement déduites de celles de vos services. Pour plus de précision, renseignez la latitude et la longitude dans Réglages, Système, Configuration, Informations.}}</div>
     <div class="form-group">
       <label class="col-md-4 control-label">{{Mon contrat d'électricité}}</label>
       <div class="col-md-7">
@@ -129,6 +129,12 @@ if (!isConnect('admin')) {
           <div id="div_epRanges"></div>
           <a class="btn btn-default btn-xs" id="bt_epRange"><i class="fas fa-plus"></i> {{Ajouter une plage}}</a>
           <span class="help-block" style="margin-bottom:0;">{{Elles sont indiquées sur votre facture ou votre compteur.}}</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="col-md-4 control-label">{{Mes heures pleines}}</label>
+        <div class="col-md-7" style="padding-top:7px;">
+          <span id="sp_epPeak"></span>
         </div>
       </div>
     </div>
@@ -350,7 +356,10 @@ if (!isConnect('admin')) {
       byId('in_evcPassword').value = ''
       byId('in_evcCode').value = ''
       if (result.code) $.fn.showAlert({ message: '{{Un code vous a été envoyé par e-mail : saisissez-le ci-dessous}}', level: 'warning' })
-      else $.fn.showAlert({ message: '{{Recharges relevées :}} ' + result.count, level: 'success' })
+      else if (result.count == 0) {
+        $.fn.showAlert({ message: '{{Compte connecté, mais aucune recharge terminée trouvée. Cartes :}} ' + result.cards + ', {{bornes :}} ' + result.spots + ', {{lignes :}} ' + result.rows
+          + '. {{Videz la case du numéro de carte si elle est remplie, puis recommencez. Le détail est dans le log epeugeotd.}}', level: 'warning' })
+      } else $.fn.showAlert({ message: '{{Recharges relevées :}} ' + result.count, level: 'success' })
       showState()
     }
     byId('bt_evcConnect').addEventListener('click', function() {
@@ -464,7 +473,28 @@ if (!isConnect('admin')) {
       byId('div_epPublic').style.display = select.options.length > 1 ? '' : 'none'
     }
 
+    /* Heures pleines : ce que les plages creuses laissent dans la journée */
+    function peakText() {
+      var cheap = new Array(1440).fill(false)
+      var ranges = readRanges()
+      if (ranges == '') return '{{Le reste de la journée, calculé quand vous aurez saisi vos heures creuses.}}'
+      ranges.split(', ').forEach(function(range) {
+        var ends = range.split('-').map(function(time) { return Number(time.substring(0, 2)) * 60 + Number(time.substring(3)) })
+        for (var minute = ends[0]; minute != ends[1]; minute = (minute + 1) % 1440) cheap[minute] = true
+      })
+      var clock = function(minute) { return String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0') }
+      var result = []
+      for (var start = 0; start < 1440; start++) {
+        if (cheap[start] || !cheap[(start + 1439) % 1440]) continue
+        var end = start
+        while (!cheap[end]) end = (end + 1) % 1440
+        result.push('{{de}} ' + clock(start) + ' {{à}} ' + clock(end))
+      }
+      return result.join(', ')
+    }
+
     function refreshTariffs() {
+      byId('sp_epPeak').textContent = peakText()
       var hours = byId('rd_epHours').checked
       byId('div_epHours').style.display = hours ? '' : 'none'
       byId('lb_epHome').textContent = hours ? '{{Prix du kWh en heures pleines}}' : '{{Prix du kWh}}'
@@ -487,6 +517,12 @@ if (!isConnect('admin')) {
       refreshTariffs()
     }
 
+    // Prête avant la lecture des prix : une erreur ne doit pas empêcher la saisie
+    addRange()
+    refreshTariffs()
+    ;['in_epHome', 'in_epOffpeak', 'in_epCard', 'rd_epBase', 'rd_epHours', 'div_epRanges', 'div_epOthers', 'sel_epPublic'].forEach(function(id) {
+      byId(id).addEventListener('input', changed)
+    })
     call({ action: 'tariffs' }, function(result) {
       result.tariffs.forEach(function(tariff) {
         tariffs[tariff.id] = tariff
@@ -496,6 +532,7 @@ if (!isConnect('admin')) {
       byId('in_epOffpeak').value = price(tariffs.home.offpeak)
       byId('in_epCard').value = price(tariffs.electromob.kwh)
       byId('rd_epHours').checked = tariffs.home.offpeak !== undefined || !!tariffs.home.hours
+      byId('div_epRanges').textContent = ''
       ;(tariffs.home.hours || '-').split(/\s*[,;]\s*/).forEach(function(range) {
         var ends = range.split(/\s*-\s*/).map(function(time) {
           var parts = time.match(/^(\d{1,2})[:hH](\d{2})?$/)
@@ -506,9 +543,6 @@ if (!isConnect('admin')) {
       listPublic(result.public)
       refreshTariffs()
       byId('div_epNoHome').style.display = result.home ? 'none' : ''
-      ;['in_epHome', 'in_epOffpeak', 'in_epCard', 'rd_epBase', 'rd_epHours', 'div_epRanges', 'div_epOthers', 'sel_epPublic'].forEach(function(id) {
-        byId(id).addEventListener('input', changed)
-      })
     })
     byId('bt_epRange').addEventListener('click', function() { addRange() })
     byId('bt_epAddTariff').addEventListener('click', function() {

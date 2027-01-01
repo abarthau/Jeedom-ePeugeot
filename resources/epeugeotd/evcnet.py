@@ -148,6 +148,7 @@ class EvcNet:
         self.state = 'off'          # off, ok, code, login
         self.form = None
         self.running = None         # recharge en cours au dernier relevé
+        self.found = {}             # ce que contenait le compte au dernier relevé
 
     def configure(self, config):
         """Réglages lus au démarrage. Une session en cours n'est pas perdue."""
@@ -292,7 +293,7 @@ class EvcNet:
             # Un titulaire de carte n'a pas forcément de borne : l'historique est donc demandé des deux façons
             calls = [query([], card) for card in cards] + ([query(spots, None)] if spots else []) or [query([], None)]
             rows = {}
-            for answer in self._ajax(*calls):
+            for answer in self._answers(calls):
                 for row in answer if isinstance(answer, list) else []:
                     if isinstance(row, dict) and row.get('IDX') is not None:
                         rows[str(row['IDX'])] = row
@@ -303,7 +304,40 @@ class EvcNet:
             now = datetime.now()
             running = [charge for charge in (parse_running(row, now) for row in rows.values()) if charge]
             self.running = max(running, key=lambda charge: charge['start'], default=None)
-            return [charge for charge in map(convert, rows.values()) if charge]
+            charges = [charge for charge in map(convert, rows.values()) if charge]
+            self.found = {'cards': len(cards), 'spots': len(spots), 'rows': len(rows)}
+            if not charges:
+                # De quoi comprendre un compte organisé autrement : noms de champs et de pages, sans aucune valeur
+                LOG.warning('Portail de recharge : aucune recharge terminée. Cartes %d, bornes %d, lignes %d, champs %s, pages %s',
+                            len(cards), len(spots), len(rows), sorted(next(iter(rows.values()), {})), self._pages())
+            return charges
+
+    def _answers(self, calls):
+        """Réponses aux appels. Si le portail refuse l'ensemble, chacun est tenté seul : un refus ne bloque pas les autres."""
+        try:
+            answers = self._ajax(*calls)
+            if len(calls) == 1 or any(isinstance(answer, list) for answer in answers):
+                return answers
+        except EvcError as e:
+            if len(calls) == 1:
+                raise
+            LOG.info('Lecture groupée refusée : %s', e)
+        answers, error = [], None
+        for call in calls:
+            try:
+                answers += self._ajax(call)
+            except EvcError as e:
+                error = e
+        if error and not answers:
+            raise error
+        return answers
+
+    def _pages(self):
+        try:
+            text = self._follow(self._send('GET', self.url + '/')).text
+        except EvcError:
+            return []
+        return sorted({re.sub(r'\d+', 'N', link) for link in re.findall(r'href=["\'](/[A-Za-z][\w/-]*)["\'?]', text)})[:40]
 
     def _spots(self):
         """Bornes du compte, ou None si la session est terminée."""
@@ -324,7 +358,7 @@ class EvcNet:
             return []
         cards = []
         for texts, links in page.rows:
-            match = next(filter(None, (re.search(r'/Cards/\w*?ctivateCard/(\d+)', link) for link in links)), None)
+            match = next(filter(None, (re.search(r'/Cards/\w+/(\d+)', link) for link in links)), None)
             if match and (not self.card or self.card in [clean_card(text) for text in texts]):
                 cards.append(match.group(1))
         return cards

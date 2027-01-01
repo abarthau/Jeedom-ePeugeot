@@ -26,7 +26,7 @@ class DB {
   public static function &Prepare($_query, $_params, $_type = self::FETCH_TYPE_ROW) {
     $query = str_replace(array('INT NOT NULL AUTO_INCREMENT', "\n      PRIMARY KEY (`id`),", ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'), array('INTEGER PRIMARY KEY AUTOINCREMENT', '', ''), $_query);
     // SQLite ignore les longueurs de colonnes, MySQL les refuse
-    foreach (array('ext_id' => 96, 'service' => 32, 'mode' => 32, 'cost_kind' => 16, 'place' => 190) as $name => $length) {
+    foreach (array('ext_id' => 96, 'service' => 32, 'mode' => 32, 'cost_kind' => 16, 'service_kind' => 16, 'place' => 190) as $name => $length) {
       if (isset($_params[$name]) && preg_match_all('/./us', $_params[$name]) > $length) {
         throw new Exception('Data too long for column ' . $name);
       }
@@ -37,7 +37,7 @@ class DB {
     if (preg_match('/^insert/i', $_query)) {
       throw new Exception('INSERT mal géré par DB::Prepare');
     }
-    if (!preg_match('/^update|^replace|^delete|^create|^drop/i', $_query)) {
+    if (!preg_match('/^update|^replace|^delete|^create|^drop|^alter/i', $_query)) {
       $result = $_type == self::FETCH_TYPE_ROW ? $statement->fetch(PDO::FETCH_ASSOC) : $statement->fetchAll(PDO::FETCH_ASSOC);
     }
     return $result;
@@ -129,6 +129,14 @@ class eqLogic {
     return array_values(array_filter(self::$all, function ($_eqLogic) use ($_type, $_onlyEnable) {
       return $_eqLogic->getEqType_name() == $_type && (!$_onlyEnable || $_eqLogic->getIsEnable() == 1);
     }));
+  }
+  public static function byId($_id) {
+    foreach (self::$all as $eqLogic) {
+      if ($eqLogic->getId() == $_id) {
+        return $eqLogic;
+      }
+    }
+    return false;
   }
   public static function byLogicalId($_logicalId, $_type) {
     foreach (self::byType($_type) as $eqLogic) {

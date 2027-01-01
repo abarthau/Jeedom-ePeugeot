@@ -44,6 +44,16 @@ class EvcNetTest(unittest.TestCase):
             self.assertEqual(len(client.charges()), 2)
         self.assertEqual(len(portal.posts), 1)  # session reconnue malgré la réponse vide
 
+    def test_one_refused_query(self):
+        portal = FakePortal()
+        client = self.client(portal)
+        portal.broken_card = '502'  # le portail répond 500 dès que cette carte est demandée
+        self.assertEqual([c['id'] for c in client.charges()], ['evc:11'])
+        self.assertEqual(client.found, {'cards': 2, 'spots': 0, 'rows': 2})
+        portal.rows = {}
+        self.assertEqual(client.charges(), [])
+        self.assertEqual(client.found['rows'], 0)
+
     def test_expired_session(self):
         portal = FakePortal()
         client = self.client(portal)

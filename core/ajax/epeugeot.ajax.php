@@ -6,6 +6,8 @@
 try {
   require_once dirname(__FILE__) . '/../../../../core/php/core.inc.php';
   include_file('core', 'authentification', 'php');
+  // Jeedom ne charge seul que la classe du nom du plugin, pas epeugeotHistory
+  require_once dirname(__FILE__) . '/../class/epeugeot.class.php';
 
   if (!isConnect('admin')) {
     throw new Exception(__('401 - Accès non autorisé', __FILE__));
@@ -79,6 +81,10 @@ try {
   }
 
   throw new Exception(__('Aucune méthode correspondante à', __FILE__) . ' : ' . init('action'));
-} catch (Exception $e) {
+} catch (Throwable $e) {
+  // Une erreur interne doit aussi s'afficher, sinon la page n'indique que « 500 »
+  if (!($e instanceof Exception)) {
+    log::add('epeugeot', 'error', $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+  }
   ajax::error(displayException($e), $e->getCode());
 }

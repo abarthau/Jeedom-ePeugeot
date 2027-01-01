@@ -1,7 +1,13 @@
 # Changelog
 
-## 1.1.2
+## 1.2.0
 
+- Recharges du véhicule comparées à celles de vos services : celles qui n'y figurent pas sont attribuées à la maison, avec votre prix d'électricité.
+- Mois d'avant l'installation : énergie et coût à la maison calculés d'après les trajets.
+- Bilans par mois et par année, maison et services séparés, et nouvelles informations Jeedom (`month_home_cost`, `year_cost`...).
+- Correction : « 500 : Internal Server Error » à l'ouverture et à l'enregistrement des prix. Les plages d'heures creuses ne s'affichaient pas.
+- Une recharge facturée par un service n'est plus comptée comme faite à la maison.
+- Compte EVC-net : si une carte est refusée par le site, les autres sont quand même lues. Un relevé vide indique ce qui a été trouvé.
 - Panneau : le bouton **Dashboard** devient **Accueil**. Il ouvre la page d'accueil de votre profil, ou le Dashboard sur la pièce du véhicule.
 
 ## 1.1.1

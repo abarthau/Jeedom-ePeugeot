@@ -178,14 +178,21 @@
     // Un trajet sans énergie connue fausserait la moyenne
     var measured = data.trips.filter(function (trip) { return trip.energy !== null && trip.distance > 0 })
     var done = data.charges.filter(function (charge) { return charge.end_ts !== null })
-    var cost = sum(done, 'cost')
-    var unpriced = done.filter(function (charge) { return charge.cost === null }).length
+    var atHome = done.filter(function (charge) { return charge.service == 'home' })
+    var guessed = guesses()
+    var homeCost = sum(atHome, 'cost') + sum(guessed, 'guess')
+    var homeEnergy = sum(atHome, 'paid') + sum(guessed, 'guess_kwh')
+    var cost = sum(done, 'cost') + sum(guessed, 'guess')
+    var energy = sum(done, 'paid') + sum(guessed, 'guess_kwh')
+    var unpriced = done.filter(function (charge) { return charge.cost === null }).length + guessed.filter(function (month) { return month.unpriced > 0 && !month.guess }).length
     byId('tiles').textContent = ''
     ;[
       [number(distance, 0) + ' km', data.trips.length + ' {{trajet(s)}}'],
       [number(sum(measured, 'energy') / sum(measured, 'distance') * 100, 1), '{{kWh aux 100 km}}'],
-      [number(sum(done, 'paid'), 1) + ' kWh', done.length + ' {{recharge(s)}}'],
-      [number(cost, 2) + ' €', unpriced ? unpriced + ' {{recharge(s) sans prix}}' : '{{coût des recharges}}'],
+      [number(energy, 1) + ' kWh', '{{rechargés}} · ' + done.length + ' {{recharge(s)}}' + (guessed.length ? ' + {{estimation}}' : '')],
+      [number(homeCost, 2) + ' €', '{{à la maison}} · ' + number(homeEnergy, 1) + ' kWh'],
+      [number(cost - homeCost, 2) + ' €', '{{services de recharge}} · ' + number(energy - homeEnergy, 1) + ' kWh'],
+      [number(cost, 2) + ' €', unpriced ? unpriced + ' {{recharge(s) sans prix}}' : '{{coût total}}'],
       [distance > 0 ? number(cost / distance * 100, 2) + ' €' : '–', '{{aux 100 km, selon les recharges de la période}}']
     ].forEach(function (tile) {
       var card = byId('tiles').appendChild(element('div', null, 'epCard'))
@@ -196,6 +203,15 @@
     displayCharges()
     displayMonths()
     drawMap()
+  }
+
+  /** Mois reconstitués entièrement compris dans la période choisie. */
+  function guesses() {
+    var today = day(new Date())
+    return data.months.filter(function (month) {
+      var end = month.month + '-' + String(new Date(month.month.substring(0, 4), Number(month.month.substring(5)), 0).getDate())
+      return month.guess_kwh > 0 && byId('from').value <= month.month + '-01' && (byId('to').value >= end || byId('to').value >= today)
+    })
   }
 
   function displayTrips() {
@@ -236,6 +252,7 @@
       row.appendChild(element('td', date(charge.start_ts)))
       row.appendChild(element('td', running ? '{{en cours}}' : duration(charge.end_ts - charge.start_ts), 'epNum'))
       var service = row.appendChild(element('td'))
+      if (charge.service == 'home' && charge.service_kind === null) service.title = '{{À la maison : absente de vos services de recharge, ou véhicule garé chez vous}}'
       if (isAdmin) {
         var choice = service.appendChild(serviceSelect(charge.service))
         choice.setAttribute('aria-label', '{{Service}}')
@@ -267,7 +284,19 @@
         })
       }
     })
-    if (data.charges.length == 0) empty(body, 8, '{{Aucune recharge sur cette période.}}')
+    guesses().reverse().forEach(function (month) {
+      var row = body.appendChild(element('tr'))
+      row.title = '{{Peugeot ne donne pas la liste des recharges passées. Calcul : énergie des trajets, moins recharges des services.}}'
+      row.appendChild(element('td', monthName(month.month)))
+      row.appendChild(element('td', '–', 'epNum'))
+      row.appendChild(element('td', data.services.home))
+      row.appendChild(element('td', '{{Total du mois, calculé d\'après les trajets}}', 'epPlace'))
+      row.appendChild(element('td', '–', 'epNum'))
+      row.appendChild(element('td', '≈ ' + number(month.guess_kwh, 1), 'epNum'))
+      row.appendChild(element('td', (month.guess ? number(month.guess, 2) : '–') + ' €', 'epNum')).appendChild(element('span', ' {{estimé}}', 'epKind'))
+      row.appendChild(element('td'))
+    })
+    if (body.children.length == 0) empty(body, 8, '{{Aucune recharge sur cette période.}}')
     if (isAdmin && byId('csvService').options.length == 0) {
       Object.keys(data.services).forEach(function (id) {
         if (id != 'home') byId('csvService').appendChild(new Option(data.services[id], id))
@@ -275,18 +304,23 @@
     }
   }
 
+  function monthName(_month) {
+    return new Date(_month + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+  }
+
   /** Colonnes par mois. Une seule étiquette, sur le mois le plus haut ; le reste est au survol et dans le tableau. */
   function chart(_id, _series, _digits) {
     var plot = byId(_id)
     var axis = plot.nextElementSibling
     plot.textContent = axis.textContent = ''
-    var totals = data.months.map(function (month) {
+    var months = data.months.slice(-12)
+    var totals = months.map(function (month) {
       return _series.reduce(function (total, serie) { return total + month[serie.key] }, 0)
     })
     var max = Math.max.apply(null, totals)
-    data.months.forEach(function (month, index) {
+    months.forEach(function (month, index) {
       var column = plot.appendChild(element('div', null, 'epCol'))
-      var name = new Date(month.month + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+      var name = monthName(month.month)
       column.title = [name].concat(_series.map(function (serie) { return serie.name + ' ' + number(month[serie.key], _digits) })).join('\n')
       if (max > 0 && totals[index] == max && totals.indexOf(max) == index) column.appendChild(element('span', number(max, _digits)))
       _series.filter(function (serie) { return month[serie.key] > 0 }).reverse().forEach(function (serie, position) {
@@ -301,19 +335,32 @@
   function displayMonths() {
     chart('distance', [{ key: 'distance', name: '', color: '--ep-1' }], 0)
     chart('cost', [{ key: 'home', name: '{{Domicile}}', color: '--ep-1' }, { key: 'away', name: '{{Extérieur}}', color: '--ep-2' }], 2)
-    var body = byId('months')
+    var years = {}
+    data.months.forEach(function (month) {
+      var year = years[month.month.substring(0, 4)] = years[month.month.substring(0, 4)] || {}
+      Object.keys(month).forEach(function (key) { if (key != 'month') year[key] = (year[key] || 0) + month[key] })
+    })
+    balance('years', Object.keys(years).sort().map(function (year) { return [year, years[year]] }))
+    balance('months', data.months.map(function (month) { return [monthName(month.month), month] }))
+  }
+
+  /** Bilans, du plus récent au plus ancien. « ≈ » : une partie est calculée d'après les trajets. */
+  function balance(_id, _rows) {
+    var body = byId(_id)
     body.textContent = ''
-    data.months.slice().reverse().forEach(function (month) {
-      if (!month.distance && !month.paid) return
-      var total = month.home + month.away
+    _rows.reverse().forEach(function (item) {
+      var values = item[1]
+      if (!values.distance && !values.paid) return
+      var total = values.home + values.away
+      var about = values.guess_kwh > 0 ? '≈ ' : ''
       var row = body.appendChild(element('tr'))
-      row.appendChild(element('td', new Date(month.month + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })))
+      row.appendChild(element('td', item[0]))
       ;[
-        number(month.distance, 0), number(month.used, 1), month.distance > 0 && month.used > 0 ? number(month.used / month.distance * 100, 1) : '–',
-        number(month.paid, 1), number(month.home, 2), number(month.away, 2),
-        number(total, 2) + (month.unpriced ? ' *' : ''), month.distance > 0 ? number(total / month.distance * 100, 2) : '–'
+        number(values.distance, 0), values.distance > 0 && values.used > 0 ? number(values.used / values.distance * 100, 1) : '–',
+        about + number(values.home_kwh, 1), about + number(values.home, 2), number(values.away_kwh, 1), number(values.away, 2),
+        about + number(total, 2) + (values.unpriced ? ' *' : ''), values.distance > 0 ? number(total / values.distance * 100, 2) : '–'
       ].forEach(function (text) { row.appendChild(element('td', text, 'epNum')) })
-      if (month.unpriced) row.title = '* ' + month.unpriced + ' {{recharge(s) sans prix}}'
+      if (values.unpriced) row.title = '* ' + values.unpriced + ' {{recharge(s) sans prix}}'
     })
     if (body.children.length == 0) empty(body, 9, '{{Les bilans apparaîtront avec les premiers trajets.}}')
   }

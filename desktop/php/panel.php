@@ -125,12 +125,18 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
         <div class="epAxis"></div>
       </div>
     </div>
-    <div style="overflow-x:auto;margin-top:10px;">
-      <table>
-        <thead><tr><th>{{Mois}}</th><th class="epNum">km</th><th class="epNum">{{kWh utilisés}}</th><th class="epNum">kWh/100</th><th class="epNum">{{kWh rechargés}}</th><th class="epNum">{{Domicile}}</th><th class="epNum">{{Extérieur}}</th><th class="epNum">{{Total}}</th><th class="epNum">€/100 km</th></tr></thead>
-        <tbody id="ep_months"></tbody>
-      </table>
-    </div>
+    <?php
+    $heads = '<th class="epNum">km</th><th class="epNum">kWh/100</th><th class="epNum">{{Maison kWh}}</th><th class="epNum">{{Maison €}}</th><th class="epNum">{{Services kWh}}</th><th class="epNum">{{Services €}}</th><th class="epNum">{{Total €}}</th><th class="epNum">€/100 km</th></tr></thead>';
+    foreach (array('years' => array('{{Par année}}', '{{Année}}'), 'months' => array('{{Par mois}}', '{{Mois}}')) as $table => $texts) { ?>
+      <h4><i class="fas fa-calendar-alt"></i> <?php echo $texts[0]; ?></h4>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th><?php echo $texts[1]; ?></th><?php echo $heads; ?>
+          <tbody id="ep_<?php echo $table; ?>"></tbody>
+        </table>
+      </div>
+    <?php } ?>
+    <p class="epEmpty">{{« ≈ » : avant l'installation du plugin, les recharges à la maison sont calculées d'après les trajets : énergie consommée, moins recharges des services. « * » : il manque un prix.}}</p>
   <?php } ?>
 </div>
 <?php

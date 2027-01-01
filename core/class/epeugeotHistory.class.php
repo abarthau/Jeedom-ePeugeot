@@ -26,8 +26,13 @@ class epeugeotHistory {
       `start_ts` INT NOT NULL, `end_ts` INT NULL, `level_start` DOUBLE NULL, `level_end` DOUBLE NULL,
       `energy` DOUBLE NULL, `billed` DOUBLE NULL, `cost` DOUBLE NULL, `cost_kind` VARCHAR(16) NULL,
       `service` VARCHAR(32) NULL, `place` VARCHAR(190) NULL, `lat` DOUBLE NULL, `lon` DOUBLE NULL,
-      `mode` VARCHAR(32) NULL, `mileage` DOUBLE NULL, `hidden` INT NOT NULL DEFAULT 0,
+      `mode` VARCHAR(32) NULL, `mileage` DOUBLE NULL, `hidden` INT NOT NULL DEFAULT 0, `service_kind` VARCHAR(16) NULL,
       PRIMARY KEY (`id`), UNIQUE (`eqLogic_id`, `ext_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    try {
+      self::query('SELECT `service_kind` FROM `epeugeot_charge` LIMIT 1');
+    } catch (Throwable $e) {
+      self::query('ALTER TABLE `epeugeot_charge` ADD COLUMN `service_kind` VARCHAR(16) NULL'); // table d'avant la 1.2
+    }
     self::query('CREATE TABLE IF NOT EXISTS `epeugeot_point` (
       `eqLogic_id` INT NOT NULL, `ts` INT NOT NULL, `lat` DOUBLE NOT NULL, `lon` DOUBLE NOT NULL,
       PRIMARY KEY (`eqLogic_id`, `ts`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
@@ -215,8 +220,12 @@ class epeugeotHistory {
       return null;
     }
     // En charge rapide, la conversion a lieu dans la borne : elle compte après les pertes
-    $loss = $_charge['mode'] == 'Rapide' ? 0 : max(0, min(50, floatval(config::byKey('chargeLoss', self::PLUGIN, 10))));
-    return floatval($_charge['energy']) / (1 - $loss / 100);
+    return floatval($_charge['energy']) / (1 - ($_charge['mode'] == 'Rapide' ? 0 : self::loss()));
+  }
+
+  /** Part de l'énergie perdue en charge lente. */
+  private static function loss() {
+    return max(0, min(50, floatval(config::byKey('chargeLoss', self::PLUGIN, 10)))) / 100;
   }
 
   /** Coût estimé d'après le tarif du service, ou null s'il manque un prix ou l'énergie. */
@@ -461,15 +470,21 @@ class epeugeotHistory {
       $end = max($start, intval($row['end']));
       $values = array('billed' => $row['kwh'], 'place' => $row['place'] === null ? null : self::cut($row['place']));
       $known = self::one('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` = :ext', array('id' => $id, 'ext' => $row['id']));
-      $target = $known;
+      $target = $known === null ? self::match($start, $end, $row['kwh'], self::query('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id
+        AND `ext_id` IS NULL AND `hidden` = 0 AND `start_ts` <= :end AND (`end_ts` IS NULL OR `end_ts` >= :start)',
+        array('id' => $id, 'start' => $start - self::MARGIN, 'end' => $end + 86400))) : $known;
+      // Facturée par le service : elle n'a pas été faite à la maison, sauf borne du service au domicile ou choix à la main
+      $manual = $target !== null && $target['service_kind'] == 'manual';
+      $isHome = $manual ? $target['service'] == 'home' : !empty($row['home']);
       if ($known === null) {
-        $target = self::one('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NULL AND `hidden` = 0
-          AND `start_ts` >= :start AND `start_ts` <= :end ORDER BY `start_ts` LIMIT 1',
-          array('id' => $id, 'start' => $start - self::MARGIN, 'end' => $end + self::MARGIN));
+        $values['ext_id'] = $row['id'];
+        if ($target !== null && $target['end_ts'] !== null && $end > $start && $target['end_ts'] - $target['start_ts'] > $end - $start + 2 * self::MARGIN) {
+          // Recharge vue après coup par le véhicule : les horaires du service sont plus précis
+          $values += array('start_ts' => $start, 'end_ts' => $end);
+        }
       }
-      $isHome = !empty($row['home']) || ($target !== null && $target['service'] == 'home');
-      if ($known === null) {
-        $values += array('ext_id' => $row['id'], 'service' => $isHome ? 'home' : $_service);
+      if (!$manual) {
+        $values['service'] = $isHome ? 'home' : $_service;
       }
       // À domicile, le prix est celui de l'électricité du foyer, pas celui de la borne
       if (!$isHome && $row['cost'] !== null && ($target === null || $target['cost_kind'] != 'manual')) {
@@ -486,6 +501,183 @@ class epeugeotHistory {
       self::reprice($target['id']);
     }
     return $result;
+  }
+
+  /* -------------------------- Maison ou service de recharge ------------------------- */
+
+  /** Recharge du véhicule qui correspond à une recharge facturée, ou null. */
+  private static function match($_start, $_end, $_kwh, $_charges) {
+    // Certains fichiers ne donnent que le jour
+    $dayOnly = $_start == $_end && date('H:i:s', $_start) == '00:00:00';
+    $end = $dayOnly ? $_start + 86399 : $_end;
+    $best = null;
+    $bestScore = null;
+    foreach ($_charges as $charge) {
+      $overlap = min($end, $charge['end_ts'] === null ? max(time(), $charge['start_ts']) : $charge['end_ts']) - max($_start, $charge['start_ts']);
+      if ($overlap < -self::MARGIN) {
+        continue;
+      }
+      if ($overlap <= 0 || $dayOnly) {
+        // Horaires seulement voisins : l'énergie doit aussi se ressembler
+        $energy = self::paidEnergy($charge);
+        if ($energy === null ? $dayOnly : ($energy < $_kwh * .6 || $energy > $_kwh * 1.6)) {
+          continue;
+        }
+      }
+      if ($best === null || $overlap > $bestScore) {
+        $best = $charge;
+        $bestScore = $overlap;
+      }
+    }
+    return $best;
+  }
+
+  /** Date jusqu'à laquelle les recharges du service sont connues. 0 : rien à comparer. */
+  private static function comparedUntil($_id) {
+    $row = self::one('SELECT MAX(`start_ts`) AS `ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NOT NULL', array('id' => $_id));
+    return max(intval(config::byKey('evcSynced', self::PLUGIN, 0)), $row === null ? 0 : intval($row['ts']));
+  }
+
+  /** Lieu d'une recharge : celui relevé, sinon l'arrivée du trajet qui la précède. */
+  private static function located($_charge) {
+    if ($_charge['lat'] !== null) {
+      return array($_charge['lat'], $_charge['lon']);
+    }
+    $trip = self::one('SELECT * FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `end_ts` <= :ts ORDER BY `end_ts` DESC LIMIT 1',
+      array('id' => $_charge['eqLogic_id'], 'ts' => $_charge['end_ts']));
+    return $trip === null ? array(null, null) : array($trip['to_lat'], $trip['to_lon']);
+  }
+
+  /**
+   * Compare les recharges vues par le véhicule à celles des services. Celles qui n'y figurent pas ont été faites
+   * à la maison, sauf si le véhicule était ailleurs. Un service choisi à la main n'est jamais changé.
+   */
+  public static function attribute($_eqLogic) {
+    $id = $_eqLogic->getId();
+    $cars = array();
+    foreach (self::query('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NULL AND `hidden` = 0 AND `end_ts` IS NOT NULL', array('id' => $id)) as $charge) {
+      $cars[$charge['id']] = $charge;
+    }
+    // Recharge facturée connue avant celle du véhicule : les deux n'en font qu'une
+    foreach (self::query('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NOT NULL AND `level_start` IS NULL ORDER BY `start_ts`', array('id' => $id)) as $bill) {
+      $car = self::match($bill['start_ts'], $bill['end_ts'], $bill['billed'], $cars);
+      if ($car === null) {
+        continue;
+      }
+      $values = array();
+      foreach (array('level_start', 'level_end', 'energy', 'lat', 'lon', 'mode', 'mileage') as $key) {
+        $values[$key] = $car[$key];
+      }
+      if ($car['service_kind'] == 'manual') {
+        $values += array('service' => $car['service'], 'service_kind' => 'manual');
+      }
+      if ($car['cost_kind'] == 'manual') {
+        $values += array('cost' => $car['cost'], 'cost_kind' => 'manual');
+      }
+      self::query('DELETE FROM `epeugeot_charge` WHERE `id` = :id', array('id' => $car['id']));
+      self::change('charge', $bill['id'], $values);
+      unset($cars[$car['id']]);
+    }
+
+    $until = self::comparedUntil($id);
+    $public = config::byKey('publicService', self::PLUGIN, 'electromob');
+    foreach ($cars as $charge) {
+      $service = $charge['service'];
+      if ($charge['service_kind'] == 'manual' || !in_array($service, array(null, '', 'home', $public))) {
+        continue;
+      }
+      list($lat, $lon) = self::located($charge);
+      $home = self::isHome($lat, $lon);
+      if ($home === true || ($home === null && $until > $charge['end_ts'])) {
+        $service = 'home';
+      } elseif ($home === false && $service == 'home') {
+        $service = $public;
+      }
+      if ($home === false && $service == 'electromob' && $until > $charge['end_ts'] + 86400) {
+        $service = null; // ni à la maison, ni sur la carte : à préciser dans le panneau
+      }
+      if ($service !== $charge['service']) {
+        self::change('charge', $charge['id'], array('service' => $service));
+        self::reprice($charge['id']);
+      }
+    }
+  }
+
+  /**
+   * Énergie prise à la maison avant que le plugin ne voie les recharges, par mois : ce que les trajets ont consommé,
+   * moins ce que les services ont délivré. Peugeot ne fournit pas la liste des recharges passées.
+   */
+  public static function rebuilt($_id) {
+    $until = self::comparedUntil($_id);
+    if ($until == 0) {
+      return array();
+    }
+    $first = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NULL AND `level_start` IS NOT NULL', array('id' => $_id));
+    $since = min($until, ($first === null || $first['ts'] === null) ? $until : intval($first['ts']));
+    $from = 0;
+    if (config::byKey('evcSynced', self::PLUGIN, 0) == 0) {
+      // Un fichier ne couvre que sa période
+      $row = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NOT NULL', array('id' => $_id));
+      $from = intval($row['ts']);
+    }
+    $trips = self::query('SELECT * FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `start_ts` >= :from AND `start_ts` < :to ORDER BY `start_ts`', array('id' => $_id, 'from' => $from, 'to' => $since));
+    $energy = $distance = 0;
+    foreach ($trips as $trip) {
+      if ($trip['energy'] > 0 && $trip['distance'] > 0) {
+        $energy += $trip['energy'];
+        $distance += $trip['distance'];
+      }
+    }
+    if ($distance < 20) {
+      return array();
+    }
+    $loss = self::loss();
+    $balances = array();
+    foreach ($trips as $trip) {
+      $month = date('Y-m', $trip['start_ts']);
+      // Un trajet sans énergie connue compte pour la consommation moyenne
+      $balances[$month] = (isset($balances[$month]) ? $balances[$month] : 0) + ($trip['energy'] > 0 ? $trip['energy'] : $trip['distance'] * $energy / $distance);
+    }
+    foreach (self::query('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `start_ts` >= :from AND `start_ts` < :to AND `end_ts` IS NOT NULL AND `hidden` = 0', array('id' => $_id, 'from' => $from, 'to' => $since)) as $charge) {
+      $month = date('Y-m', $charge['start_ts']);
+      $stored = $charge['energy'] !== null ? $charge['energy'] : floatval($charge['billed']) * (1 - $loss);
+      $balances[$month] = (isset($balances[$month]) ? $balances[$month] : 0) - $stored;
+    }
+    ksort($balances);
+    $eqLogic = eqLogic::byId($_id);
+    $capacity = is_object($eqLogic) ? $eqLogic->batteryCapacity() : 0;
+    $price = self::homePrice($_id);
+    $left = 0;
+    $result = array();
+    foreach ($balances as $month => $balance) {
+      // Le surplus d'un mois reste dans la batterie pour le suivant
+      $balance += $left;
+      $left = $capacity > 0 ? max(-$capacity, min(0, $balance)) : min(0, $balance);
+      $kwh = max(0, $balance) / (1 - $loss);
+      if ($kwh >= 1) {
+        $result[$month] = array('kwh' => round($kwh, 1), 'cost' => $price === null ? null : round($kwh * $price, 2));
+      }
+    }
+    return $result;
+  }
+
+  /** Prix moyen du kWh à la maison, selon la part en heures creuses des recharges déjà vues. */
+  private static function homePrice($_id) {
+    $tariff = self::tariffs()['home'];
+    if (!isset($tariff['kwh'])) {
+      return null;
+    }
+    if (!isset($tariff['offpeak'], $tariff['hours'])) {
+      return $tariff['kwh'];
+    }
+    $energy = $cheap = 0;
+    foreach (self::query("SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `service` = 'home' AND `hidden` = 0 AND `end_ts` IS NOT NULL", array('id' => $_id)) as $charge) {
+      $paid = self::paidEnergy($charge);
+      $energy += $paid;
+      $cheap += $paid * self::offPeakShare($charge['start_ts'], $charge['end_ts'], $tariff['hours']);
+    }
+    $share = $energy > 0 ? $cheap / $energy : 0;
+    return $tariff['kwh'] * (1 - $share) + $tariff['offpeak'] * $share;
   }
 
   private static function cut($_text) {
@@ -586,7 +778,7 @@ class epeugeotHistory {
     $rows = self::query('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `hidden` = 0 AND `start_ts` >= :from AND `start_ts` < :to ORDER BY `start_ts` DESC',
       array('id' => $_id, 'from' => $_from, 'to' => $_to));
     return array_map(function ($_row) {
-      $row = self::round($_row, array('ext_id', 'place', 'service', 'mode'));
+      $row = self::round($_row, array('ext_id', 'place', 'service', 'service_kind', 'mode'));
       $paid = self::paidEnergy($_row);
       $row['paid'] = $paid === null ? null : round($paid, 2);
       return $row;
@@ -607,13 +799,20 @@ class epeugeotHistory {
     return $points;
   }
 
-  /** Bilan des $_count derniers mois, du plus ancien au plus récent. */
-  public static function months($_id, $_count = 12) {
-    $months = array();
-    for ($i = $_count - 1; $i >= 0; $i--) {
-      $months[date('Y-m', strtotime(date('Y-m-01') . ' -' . $i . ' months'))] = array('distance' => 0, 'used' => 0, 'paid' => 0, 'home' => 0, 'away' => 0, 'unpriced' => 0);
+  /** Bilan mensuel, du plus ancien au plus récent : depuis les premières données, et au moins douze mois. */
+  public static function months($_id) {
+    $from = strtotime(date('Y-m-01') . ' -11 months');
+    foreach (array('trip', 'charge') as $table) {
+      $row = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_' . $table . '` WHERE `eqLogic_id` = :id' . ($table == 'charge' ? ' AND `hidden` = 0' : ''), array('id' => $_id));
+      if ($row !== null && $row['ts'] > 0) {
+        $from = min($from, strtotime(date('Y-m-01', $row['ts'])));
+      }
     }
-    $from = strtotime(key($months) . '-01');
+    $from = max($from, strtotime(date('Y-m-01') . ' -119 months'));
+    $months = array();
+    for ($ts = $from; $ts <= time(); $ts = strtotime(date('Y-m-01', $ts) . ' +1 month')) {
+      $months[date('Y-m', $ts)] = array('distance' => 0, 'used' => 0, 'paid' => 0, 'home_kwh' => 0, 'away_kwh' => 0, 'home' => 0, 'away' => 0, 'guess_kwh' => 0, 'guess' => 0, 'unpriced' => 0);
+    }
     foreach (self::trips($_id, $from, 2147483647) as $trip) {
       $month = date('Y-m', $trip['start_ts']);
       if (isset($months[$month])) {
@@ -624,9 +823,21 @@ class epeugeotHistory {
     foreach (self::charges($_id, $from, 2147483647) as $charge) {
       $month = date('Y-m', $charge['start_ts']);
       if (isset($months[$month]) && $charge['end_ts'] !== null) {
+        $place = $charge['service'] == 'home' ? 'home' : 'away';
         $months[$month]['paid'] += $charge['paid'];
-        $months[$month][$charge['service'] == 'home' ? 'home' : 'away'] += $charge['cost'];
+        $months[$month][$place . '_kwh'] += $charge['paid'];
+        $months[$month][$place] += $charge['cost'];
         $months[$month]['unpriced'] += $charge['cost'] === null ? 1 : 0;
+      }
+    }
+    foreach (self::rebuilt($_id) as $month => $guess) {
+      if (isset($months[$month])) {
+        $months[$month]['guess_kwh'] = $guess['kwh'];
+        $months[$month]['guess'] = floatval($guess['cost']);
+        $months[$month]['paid'] += $guess['kwh'];
+        $months[$month]['home_kwh'] += $guess['kwh'];
+        $months[$month]['home'] += $guess['cost'];
+        $months[$month]['unpriced'] += $guess['cost'] === null ? 1 : 0;
       }
     }
     $result = array();
@@ -640,8 +851,17 @@ class epeugeotHistory {
 
   /** Informations Jeedom tirées de l'historique. */
   public static function totals($_id) {
-    $month = self::months($_id, 1)[0];
-    $result = array('month_distance' => round($month['distance']), 'month_cost' => round($month['home'] + $month['away'], 2));
+    $months = self::months($_id);
+    $month = end($months);
+    $result = array('month_distance' => round($month['distance']), 'month_cost' => round($month['home'] + $month['away'], 2),
+      'month_home_energy' => $month['home_kwh'], 'month_home_cost' => $month['home'], 'year_cost' => 0, 'year_home_energy' => 0, 'year_home_cost' => 0);
+    foreach ($months as $month) {
+      if (substr($month['month'], 0, 4) == date('Y')) {
+        $result['year_cost'] = round($result['year_cost'] + $month['home'] + $month['away'], 2);
+        $result['year_home_energy'] = round($result['year_home_energy'] + $month['home_kwh'], 2);
+        $result['year_home_cost'] = round($result['year_home_cost'] + $month['home'], 2);
+      }
+    }
     $last = self::one('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `hidden` = 0 AND `end_ts` IS NOT NULL ORDER BY `start_ts` DESC LIMIT 1', array('id' => $_id));
     if ($last !== null) {
       $paid = self::paidEnergy($last);
@@ -665,6 +885,7 @@ class epeugeotHistory {
         throw new Exception(__('Service inconnu', __FILE__));
       }
       $values['service'] = $_changes['service'] == '' ? null : $_changes['service'];
+      $values['service_kind'] = $values['service'] === null ? null : 'manual';
       if ($values['service'] == 'home' && $charge['cost_kind'] == 'real') {
         $values['cost_kind'] = null; // le tarif du domicile remplace le prix facturé
       }

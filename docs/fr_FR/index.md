@@ -41,12 +41,26 @@ Trop de codes PIN erronés bloquent le compte. Le nombre d'appareils associés e
 
 ## Trajets et recharges
 
-Le panneau affiche la carte des trajets, la liste des trajets et des recharges, et les bilans mensuels. Ouvrez-le depuis la page du plugin (**Trajets et recharges**) ou en cliquant sur la photo de la tuile. Pour l'avoir aussi dans le menu **Accueil**, cochez **Afficher le panneau desktop** dans la configuration du plugin.
+Le panneau affiche la carte des trajets, la liste des trajets et des recharges, et les bilans par mois et par année. Ouvrez-le depuis la page du plugin (**Trajets et recharges**) ou en cliquant sur la photo de la tuile. Pour l'avoir aussi dans le menu **Accueil**, cochez **Afficher le panneau desktop** dans la configuration du plugin.
 
 - **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.
 - **Tracé** : il relie le départ, l'arrivée et les positions relevées entre les deux par des lignes droites. Il ne suit donc pas exactement les routes.
 - **Fond de carte** : il vient d'OpenStreetMap. Votre navigateur lui demande les images de la zone affichée, ce qui lui révèle cette zone. Aucune autre donnée ne lui est envoyée.
-- **Recharges** : elles sont repérées à partir de l'état du véhicule. Celles faites avant la version 1.1 n'apparaissent que si votre service de recharge les fournit.
+- **Recharges** : elles sont repérées à partir de l'état du véhicule. Peugeot ne fournit pas la liste des recharges passées : celles d'avant l'installation viennent de votre service de recharge, et celles de la maison sont calculées par mois (voir ci-dessous).
+
+### Maison ou service de recharge
+
+À chaque relevé du compte de recharge, ou après l'ajout d'un fichier CSV, le plugin compare les recharges :
+
+| Recharge vue par le véhicule | Attribution |
+|---|---|
+| Présente aussi dans le service | Service, avec l'énergie et le prix facturés. |
+| Absente du service | Maison, avec votre prix d'électricité. |
+| Absente du service, véhicule garé ailleurs | **À préciser** : choisissez le service dans le panneau. |
+
+Un service choisi à la main dans le panneau n'est jamais changé.
+
+**Avant l'installation**, le plugin calcule un total par mois, signalé par « ≈ » : énergie consommée par les trajets, moins énergie délivrée par les services. Ce calcul ne voit pas la climatisation à l'arrêt ni une recharge payée par un autre moyen. Il utilise votre prix actuel, et la part d'heures creuses des recharges déjà vues à la maison ; tant qu'il n'y en a aucune, le prix des heures pleines. Il demande que Peugeot fournisse l'historique des trajets et que le compte de recharge ait été relevé.
 
 ### Coût des recharges
 
@@ -142,7 +156,7 @@ Véhicule arrêté, les données peuvent dater de plusieurs heures. Un scénario
 | Le véhicule n'a pas répondu | Véhicule hors réseau ou en veille profonde. Peugeot coupe la connexion sans trajet de plus de 15 minutes depuis 7 jours. |
 | Données anciennes ou position absente | Vérifiez que le mode privé du véhicule n'est pas activé. |
 | Identifiant ou mot de passe refusé par le portail | Vérifiez-les sur le site de la carte, puis recliquez sur **Connecter**. Le plugin ne réessaie pas seul, pour ne pas bloquer le compte. |
-| 0 recharge relevée | Passez le log en Debug et cliquez sur **Relever** : il indique le nombre de cartes et de bornes trouvées. En attendant, utilisez l'import CSV. |
+| Aucune recharge terminée trouvée | Videz la case du numéro de carte, puis cliquez sur **Relever**. Si rien ne change, la ligne « aucune recharge terminée » du log **epeugeotd** décrit ce que le site contient, sans donnée personnelle. En attendant, utilisez l'import CSV. |
 | Recharge sans coût | Renseignez le prix dans la configuration, ou saisissez le coût dans le panneau. Vérifiez aussi le service choisi, et la capacité utile si l'énergie manque aussi. |
 
 Le log **epeugeotd**, en niveau Debug, détaille les échanges. Il ne contient ni jeton ni position.
