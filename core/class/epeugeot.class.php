@@ -736,7 +736,7 @@ class epeugeot extends eqLogic {
       'last_duration' => array('Dernière recharge : durée', 'numeric', array('unite' => 'min')),
       'last_energy' => array('Dernière recharge : énergie', 'numeric', $kwh),
       'last_cost' => array('Dernière recharge : coût', 'numeric', $euro),
-      'last_price' => array('Dernière recharge : prix du kWh', 'numeric', array('unite' => '€/kWh')),
+      'last_price' => array('Dernière recharge : prix du kWh (TTC)', 'numeric', array('unite' => '€/kWh')),
       'last_place' => array('Dernière recharge : lieu', 'string', array()),
       'this_month_count' => array('Ce mois : recharges', 'numeric', array()),
       'this_month_energy' => array('Ce mois : énergie', 'numeric', $kwh + array('history' => 1)),

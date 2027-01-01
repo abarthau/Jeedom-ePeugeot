@@ -79,16 +79,16 @@ def convert(row):
         return None
     if not start or not end or energy <= 0 or row.get('IDX') is None:
         return None
-    cost = None
+    cost, taxed = None, False
     if row.get('CURRENCY') in (None, '', 'EUR'):
         for name in ('CUSTOMER_PRICE_INCL_VAT', 'CUSTOMER_PRICE'):
             try:
-                cost = round(float(row[name]), 2)
+                cost, taxed = round(float(row[name]), 2), name.endswith('INCL_VAT')
                 break
             except (KeyError, TypeError, ValueError):
                 continue
     return {'id': f"evc:{row['IDX']}", 'start': int(start.timestamp()), 'end': int(end.timestamp()),
-            'kwh': round(energy, 3), 'cost': cost, 'place': row.get('SPOT_FULL_NAME') or None,
+            'kwh': round(energy, 3), 'cost': cost, 'taxed': taxed, 'place': row.get('SPOT_FULL_NAME') or None,
             'home': row.get('HOME_CHARGING') in (True, 1, '1')}
 
 
@@ -119,7 +119,8 @@ def summary(charges, running, now):
         values.update(last_date=text(last['start']), last_duration=round((last['end'] - last['start']) / 60),
                       last_energy=round(last['kwh'], 2), last_place=last['place'] or '',
                       last_cost='' if last['cost'] is None else last['cost'],
-                      last_price='' if last['cost'] is None else round(last['cost'] / last['kwh'], 3))
+                      # Annoncé TTC : vide si le portail ne donne qu'un prix hors taxe
+                      last_price=round(last['cost'] / last['kwh'], 3) if last['cost'] is not None and last['taxed'] else '')
     month = (now.year, now.month)
     previous = (now.year, now.month - 1) if now.month > 1 else (now.year - 1, 12)
     groups = {'this_month': [], 'prev_month': [], 'this_year': [], 'total': charges}

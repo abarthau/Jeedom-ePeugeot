@@ -21,6 +21,12 @@ function epeugeot_update() {
   $arrange = config::byKey('commandLayout', 'epeugeot') != 1;
   foreach (eqLogic::byType('epeugeot') as $eqLogic) {
     $eqLogic->createCommands();
+    // Nom d'origine seulement : un nom choisi par l'utilisateur est conservé
+    $cmd = $eqLogic->getCmd('info', 'last_price');
+    if (is_object($cmd) && $cmd->getName() == 'Dernière recharge : prix du kWh') {
+      $cmd->setName('Dernière recharge : prix du kWh (TTC)');
+      $cmd->save();
+    }
     if ($arrange) {
       $eqLogic->arrange();
     }

@@ -81,9 +81,9 @@ Le plugin ne connaît aucun prix. Dans la configuration, partie **Combien coûte
 
 | Où vous rechargez | Quoi saisir | Où le trouver |
 |---|---|---|
-| À la maison | Prix du kWh TTC, et heures creuses si vous en avez | Facture d'électricité |
+| À la maison | Prix du kWh (TTC), et heures creuses si vous en avez | Facture d'électricité |
 | Carte Electro-Mob, compte connecté | Rien | Le prix est lu sur le site |
-| Autres bornes | Prix du réseau, le plus souvent au kWh | Application du réseau |
+| Autres bornes | Prix du réseau (TTC), le plus souvent au kWh | Application du réseau |
 
 ![Les prix à la maison, avec heures creuses](../images/prices.png)
 
@@ -106,7 +106,7 @@ Au premier relevé réussi, le plugin crée un équipement au nom du service, pa
 | Thème | Informations |
 |---|---|
 | Recharge en cours | En cours ou non, début, durée, énergie, lieu. |
-| Dernière recharge | Date, durée, énergie, coût, prix du kWh, lieu. |
+| Dernière recharge | Date, durée, énergie, coût, prix du kWh (TTC), lieu. Ce prix reste vide si le site ne donne qu'un prix hors taxe. |
 | Bilans | Nombre, énergie et coût : ce mois, mois dernier, cette année, total. |
 | Liaison | Compte connecté, dernier relevé, et la commande **Relever les recharges**. |
 

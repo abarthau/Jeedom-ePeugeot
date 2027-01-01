@@ -26,6 +26,7 @@ class EvcNetTest(unittest.TestCase):
         self.assertEqual(sorted(charges), ['evc:11', 'evc:13'])  # la recharge en cours attend sa fin
         self.assertEqual((charges['evc:11']['kwh'], charges['evc:11']['cost'], charges['evc:11']['place']), (20.5, 8.2, 'Borne du marché'))
         self.assertEqual(charges['evc:11']['end'] - charges['evc:11']['start'], 7200)
+        self.assertEqual((charges['evc:11']['taxed'], charges['evc:13']['taxed']), (True, False))
         self.assertEqual(charges['evc:13']['cost'], 1)  # prix hors taxe à défaut du prix TTC
         self.assertEqual(portal.queries, [{'transactions': 2000, 'transactionsMaxAge': None, 'maxCache': 0}])  # comme le site
         client.charges()
@@ -99,13 +100,16 @@ class EvcNetTest(unittest.TestCase):
     def test_summary(self):
         def charge(year, month, day, kwh, cost):
             start = datetime(year, month, day, 12).timestamp()
-            return {'start': start, 'end': start + 5400, 'kwh': kwh, 'cost': cost, 'place': 'Gare'}
+            return {'start': start, 'end': start + 5400, 'kwh': kwh, 'cost': cost, 'taxed': True, 'place': 'Gare'}
         charges = [charge(2027, 1, 5, 20, 8), charge(2027, 1, 2, 10, None), charge(2026, 12, 31, 5, 2), charge(2025, 1, 5, 1, 1)]
         values = summary(charges, None, datetime(2027, 1, 20))
         self.assertEqual([values[f'this_month_{x}'] for x in ('count', 'energy', 'cost')], [2, 30, 8])
         self.assertEqual([values[f'prev_month_{x}'] for x in ('count', 'energy', 'cost')], [1, 5, 2])
         self.assertEqual((values['this_year_count'], values['total_count'], values['total_cost']), (2, 4, 11))
         self.assertEqual((values['last_date'], values['last_duration'], values['last_price']), ('05/01/2027 12:00', 90, 0.4))
+        for item in charges:
+            item['taxed'] = False  # prix hors taxe : il n'est pas annoncé comme TTC
+        self.assertEqual(summary(charges, None, datetime(2027, 1, 20))['last_price'], '')
         # Chaque valeur a son info dans Jeedom
         source = (Path(__file__).parents[1] / 'core/class/epeugeot.class.php').read_text(encoding='utf-8')
         block = source.split('function serviceDefinitions')[1].split('function serviceActions')[0]

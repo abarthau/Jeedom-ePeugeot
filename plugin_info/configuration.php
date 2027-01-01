@@ -114,13 +114,13 @@ if (!isConnect('admin')) {
       </div>
     </div>
     <div class="form-group">
-      <label class="col-md-4 control-label" id="lb_epHome">{{Prix du kWh}}</label>
+      <label class="col-md-4 control-label" id="lb_epHome">{{Prix du kWh (TTC)}}</label>
       <div class="col-md-2"><div class="input-group"><input class="form-control" id="in_epHome" inputmode="decimal"><span class="input-group-addon">€</span></div></div>
-      <div class="col-md-5 help-block" style="margin:7px 0;">{{Sur votre facture d'électricité : prix du kWh TTC. Ne comptez pas l'abonnement.}}</div>
+      <div class="col-md-5 help-block" style="margin:7px 0;">{{Sur votre facture d'électricité : prix du kWh (TTC). Ne comptez pas l'abonnement.}}</div>
     </div>
     <div id="div_epHours" style="display:none;">
       <div class="form-group">
-        <label class="col-md-4 control-label">{{Prix du kWh en heures creuses}}</label>
+        <label class="col-md-4 control-label">{{Prix du kWh en heures creuses (TTC)}}</label>
         <div class="col-md-2"><div class="input-group"><input class="form-control" id="in_epOffpeak" inputmode="decimal"><span class="input-group-addon">€</span></div></div>
       </div>
       <div class="form-group">
@@ -147,14 +147,14 @@ if (!isConnect('admin')) {
       <div class="col-md-offset-4 col-md-7" id="div_epCard"></div>
     </div>
     <div class="form-group">
-      <label class="col-md-4 control-label">{{Prix du kWh, si le site ne le donne pas}}</label>
+      <label class="col-md-4 control-label">{{Prix du kWh (TTC), si le site ne le donne pas}}</label>
       <div class="col-md-2"><div class="input-group"><input class="form-control" id="in_epCard" inputmode="decimal"><span class="input-group-addon">€</span></div></div>
       <div class="col-md-5 help-block" style="margin:7px 0;">{{Facultatif.}}</div>
     </div>
 
     <h4 class="col-md-offset-1"><i class="fas fa-charging-station"></i> {{Sur d'autres bornes}}</h4>
     <div class="form-group">
-      <div class="col-md-offset-4 col-md-7">{{Facultatif. Ajoutez seulement les réseaux que vous utilisez, et recopiez le prix affiché dans leur application. La plupart facturent au kWh : laissez les autres cases vides.}}</div>
+      <div class="col-md-offset-4 col-md-7">{{Facultatif. Ajoutez seulement les réseaux que vous utilisez, et recopiez le prix (TTC) affiché dans leur application. La plupart facturent au kWh : laissez les autres cases vides.}}</div>
     </div>
     <div id="div_epOthers"></div>
     <div class="form-group">
@@ -424,9 +424,9 @@ if (!isConnect('admin')) {
       var title = line.appendChild(document.createElement('label'))
       title.className = 'col-md-4 control-label'
       title.textContent = _tariff.name
-      ;[['kwh', '{{€ par kWh}}'], ['minute', '{{€ par minute}}'], ['session', '{{€ par recharge}}']].forEach(function(field) {
+      ;[['kwh', '{{€ par kWh (TTC)}}'], ['minute', '{{€ par minute}}'], ['session', '{{€ par recharge}}']].forEach(function(field) {
         var column = line.appendChild(document.createElement('div'))
-        column.className = 'col-md-2'
+        column.className = field[0] == 'kwh' ? 'col-md-3' : 'col-md-2'
         var group = column.appendChild(document.createElement('div'))
         group.className = 'input-group'
         var input = group.appendChild(document.createElement('input'))
@@ -497,7 +497,7 @@ if (!isConnect('admin')) {
       byId('sp_epPeak').textContent = peakText()
       var hours = byId('rd_epHours').checked
       byId('div_epHours').style.display = hours ? '' : 'none'
-      byId('lb_epHome').textContent = hours ? '{{Prix du kWh en heures pleines}}' : '{{Prix du kWh}}'
+      byId('lb_epHome').textContent = hours ? '{{Prix du kWh en heures pleines (TTC)}}' : '{{Prix du kWh (TTC)}}'
       var euros = function(_price) { return (_price * 30).toFixed(2).replace('.', ',') + ' €' }
       var full = parsePrice(byId('in_epHome').value)
       var off = parsePrice(byId('in_epOffpeak').value)

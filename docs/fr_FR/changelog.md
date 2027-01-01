@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Le prix du kWh est partout indiqué (TTC).
+
 ## 1.3.0
 
 - Tuile : option pour arrêter la charge à la fin des prochaines heures creuses, aussi disponible en commandes pour les scénarios.
