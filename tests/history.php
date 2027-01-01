@@ -56,9 +56,9 @@ $read('32:10', array('mileage' => 1005, 'battery_level' => 60, 'latitude' => 48.
 $read('32:20', array('mileage' => 1012, 'battery_level' => 56, 'latitude' => 48.88, 'longitude' => 2.38));
 $trips = epeugeotHistory::trips($id, 0, $year[1]);
 check('trajet déduit', count($trips) == 1 && $trips[0]['distance'] == 12 && $trips[0]['energy'] == 3 && $trips[0]['end_ts'] - $trips[0]['start_ts'] == 1200);
-$trip = array('id' => 'T1', 'start' => $day + 32 * 3600, 'end' => $day + 32.4 * 3600, 'distance' => 12.3, 'energy' => 2.5, 'from_lat' => 48.8, 'from_lon' => 2.3);
+$trip = array('id' => str_repeat('T1', 150), 'start' => $day + 32 * 3600, 'end' => $day + 32.4 * 3600, 'distance' => 12.3, 'energy' => 2.5, 'from_lat' => 48.8, 'from_lon' => 2.3);
 epeugeotHistory::importTrips($car, array($trip));
-epeugeotHistory::importTrips($car, array($trip));
+epeugeotHistory::importTrips($car, array(array('id' => 'autre identifiant') + $trip));
 $trips = epeugeotHistory::trips($id, 0, $year[1]);
 check('trajet de Peugeot', count($trips) == 1 && $trips[0]['distance'] == 12.3 && epeugeotHistory::lastTrip($id) == $trip['start']);
 $known['mileage'] = 1005;

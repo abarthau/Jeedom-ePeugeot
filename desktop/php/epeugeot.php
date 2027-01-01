@@ -8,6 +8,11 @@ if (!isConnect('admin')) {
 // Déclaration des variables obligatoires
 $plugin = plugin::byId('epeugeot');
 sendVarToJS('eqType', $plugin->getId());
+$themes = array();
+foreach (epeugeot::themes() as $theme => $logicalIds) {
+	$themes += array_fill_keys($logicalIds, __($theme, __FILE__));
+}
+sendVarToJS('epeugeotThemes', $themes);
 $eqLogics = eqLogic::byType($plugin->getId());
 ?>
 
@@ -203,6 +208,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 						<thead>
 							<tr>
 								<th class="hidden-xs" style="min-width:50px;width:70px;">ID</th>
+								<th class="hidden-xs" style="min-width:110px;width:130px;">{{Thème}}</th>
 								<th style="min-width:200px;width:350px;">{{Nom}}</th>
 								<th>{{Type}}</th>
 								<th style="min-width:260px;">{{Options}}</th>

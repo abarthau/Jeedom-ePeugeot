@@ -76,6 +76,8 @@ Exportez vos recharges en CSV depuis le site du service, puis ajoutez le fichier
 
 Les informations apparaissent à la première valeur reçue : un véhicule qui n'a pas une donnée n'a pas la commande. Certaines sont masquées par défaut.
 
+Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en les faisant glisser dans l'onglet **Commandes**, puis en sauvegardant : une nouvelle commande se place à la suite de son thème sans toucher au reste.
+
 | Action | Remarque |
 |---|---|
 | Rafraîchir | Relit les données connues de Peugeot, sans réveiller le véhicule. |

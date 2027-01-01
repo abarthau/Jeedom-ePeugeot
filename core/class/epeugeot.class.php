@@ -478,7 +478,65 @@ class epeugeot extends eqLogic {
     );
   }
 
-  private function createCommand($_type, $_logicalId, $_definition, $_order) {
+  /** Infos et actions regroupées par thème, dans l'ordre de l'onglet Commandes et de la tuile standard. */
+  public static function themes() {
+    return array(
+      'Batterie' => array('battery_level', 'autonomy', 'battery_energy', 'battery_capacity', 'battery_soh', 'battery_resistance', 'battery_12v'),
+      'Charge' => array('plugged', 'charging', 'charge_start', 'charge_stop', 'charging_status', 'charging_mode', 'charging_rate', 'charging_remaining', 'charging_end',
+        'charge_start_time', 'charge_start_time_set', 'charge_limit', 'charge_limit_set', 'charging_type', 'charge_daily', 'charge_trip',
+        'last_charge_energy', 'last_charge_cost', 'month_cost'),
+      'Climatisation' => array('precond', 'precond_start', 'precond_stop', 'precond_status', 'precond_programs', 'outside_temp'),
+      'Portes' => array('locked', 'lock', 'unlock', 'alarm', 'doors_open', 'door_driver', 'door_passenger', 'door_rear_left', 'door_rear_right',
+        'door_trunk', 'door_rear_window', 'door_roof_window'),
+      'Feux et klaxon' => array('lights', 'horn', 'daylight'),
+      'Conduite' => array('mileage', 'month_distance', 'ignition', 'ignition_status', 'moving', 'speed', 'driving_mode', 'belt_driver', 'belt_passenger'),
+      'Dernier trajet' => array('trip_distance', 'trip_duration', 'trip_energy', 'trip_consumption', 'trip_avg_speed', 'trip_max_speed', 'trip_start', 'trip_end'),
+      'Position' => array('home_distance', 'at_home', 'position', 'latitude', 'longitude', 'altitude', 'heading', 'position_date'),
+      'Entretien et alertes' => array('alerts', 'alerts_list', 'maintenance_km', 'maintenance_days'),
+      'Liaison' => array('updated_at', 'refresh', 'wakeup', 'command_status', 'online', 'remote_state', 'privacy'),
+    );
+  }
+
+  /**
+   * Range les commandes par thème. Avec une liste de nouvelles commandes, seules celles-ci sont placées,
+   * à la suite de leur thème : l'ordre choisi par l'utilisateur pour les autres est conservé.
+   */
+  public function arrange($_new = null) {
+    $layout = array_flip(array_merge(...array_values(self::themes())));
+    $placed = $waiting = array();
+    foreach ($this->getCmd() as $cmd) {
+      if (isset($layout[$cmd->getLogicalId()]) && ($_new === null || in_array($cmd->getLogicalId(), $_new))) {
+        $waiting[$layout[$cmd->getLogicalId()]] = $cmd;
+      } else {
+        $placed[] = $cmd;
+      }
+    }
+    ksort($waiting);
+    if ($_new === null) {
+      $placed = array_merge($waiting, $placed);
+    } else {
+      foreach ($waiting as $rank => $cmd) {
+        $position = 0;
+        $best = -1;
+        foreach ($placed as $index => $other) {
+          $otherRank = isset($layout[$other->getLogicalId()]) ? $layout[$other->getLogicalId()] : -1;
+          if ($otherRank < $rank && $otherRank > $best) {
+            $best = $otherRank;
+            $position = $index + 1;
+          }
+        }
+        array_splice($placed, $position, 0, array($cmd));
+      }
+    }
+    foreach ($placed as $index => $cmd) {
+      if ($cmd->getOrder() != $index) {
+        $cmd->setOrder($index);
+        $cmd->save();
+      }
+    }
+  }
+
+  private function createCommand($_type, $_logicalId, $_definition) {
     list($name, $subType, $options) = $_definition;
     $cmd = new epeugeotCmd();
     $cmd->setEqLogic_id($this->getId());
@@ -486,7 +544,7 @@ class epeugeot extends eqLogic {
     $cmd->setName(__($name, __FILE__));
     $cmd->setType($_type);
     $cmd->setSubType($subType);
-    $cmd->setOrder($_order);
+    $cmd->setOrder(1000); // arrange() lui donne ensuite sa place
     $cmd->setIsVisible(isset($options['visible']) ? $options['visible'] : 1);
     if ($_type == 'info') {
       $cmd->setIsHistorized(isset($options['history']) ? 1 : 0);
@@ -524,15 +582,19 @@ class epeugeot extends eqLogic {
   /** Crée les actions et la limite de charge. Les commandes existantes, peut-être personnalisées, sont conservées. */
   public function createCommands() {
     $infos = self::infoDefinitions();
+    $created = array();
     if (!is_object($this->getCmd('info', 'charge_limit'))) {
-      $this->createCommand('info', 'charge_limit', $infos['charge_limit'], array_search('charge_limit', array_keys($infos)));
+      $this->createCommand('info', 'charge_limit', $infos['charge_limit']);
+      $created[] = 'charge_limit';
     }
-    $order = 100;
     foreach (self::actionDefinitions() as $logicalId => $definition) {
-      $order++;
       if (!is_object($this->getCmd('action', $logicalId))) {
-        $this->createCommand('action', $logicalId, $definition, $order);
+        $this->createCommand('action', $logicalId, $definition);
+        $created[] = $logicalId;
       }
+    }
+    if (count($created) > 0) {
+      $this->arrange($created);
     }
   }
 
@@ -556,18 +618,19 @@ class epeugeot extends eqLogic {
 
   public function storeValues($_values) {
     $definitions = self::infoDefinitions();
-    $created = false;
+    $created = array();
     foreach ($_values as $logicalId => $value) {
       if (!isset($definitions[$logicalId])) {
         continue;
       }
       if (!is_object($this->getCmd('info', $logicalId))) {
-        $this->createCommand('info', $logicalId, $definitions[$logicalId], array_search($logicalId, array_keys($definitions)));
-        $created = true;
+        $this->createCommand('info', $logicalId, $definitions[$logicalId]);
+        $created[] = $logicalId;
       }
       $this->checkAndUpdateCmd($logicalId, $value);
     }
-    if ($created) {
+    if (count($created) > 0) {
+      $this->arrange($created);
       $this->refreshWidget();
     }
   }

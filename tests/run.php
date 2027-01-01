@@ -64,6 +64,26 @@ epeugeot::handleMessage(array('type' => 'auth', 'scope' => 'remote', 'ok' => tru
 check('message retiré', count(message::$all) == 0);
 check('aucun jeton dans les logs', strpos(implode("\n", log::$lines), 'é"') === false);
 
+// Commandes regroupées par thème
+$themed = array_merge(...array_values(epeugeot::themes()));
+$known = array_merge(array_keys(epeugeot::infoDefinitions()), array_keys(epeugeot::actionDefinitions()));
+check('chaque commande a un seul thème', count($themed) == count($known) && array_diff($known, $themed) == array());
+epeugeot::sync(array(array('id' => 'z', 'vin' => 'VINTHEMES00000001', 'brand' => 'AP', 'label' => 'Ordre', 'motorization' => 'Electric', 'picture' => '', 'services' => array())));
+$sorted = eqLogic::byLogicalId('VINTHEMES00000001', 'epeugeot');
+$order = function () use ($sorted) {
+  return array_map(function ($_cmd) {
+    return $_cmd->getLogicalId();
+  }, $sorted->getCmd());
+};
+$sorted->storeValues(array('outside_temp' => 5, 'mileage' => 10, 'precond' => 0, 'battery_level' => 50));
+check('climatisation regroupée', array_slice($order(), array_search('precond', $order()), 4) == array('precond', 'precond_start', 'precond_stop', 'outside_temp'));
+check('ordre complet', $order() == array_values(array_intersect($themed, $order())));
+$sorted->getCmd('action', 'horn')->setOrder(-1);
+$sorted->storeValues(array('precond_status' => 'Arrêt'));
+check('ordre choisi conservé', $order()[0] == 'horn' && $order()[array_search('precond_stop', $order()) + 1] == 'precond_status');
+$sorted->arrange();
+check('rangement complet', $order() == array_values(array_intersect($themed, $order())));
+
 require __DIR__ . '/history.php';
 
 // Tuile

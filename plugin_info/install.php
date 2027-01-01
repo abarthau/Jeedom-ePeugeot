@@ -17,9 +17,15 @@ function epeugeot_install() {
 
 function epeugeot_update() {
   epeugeot_install();
+  // Une seule fois : l'ordre choisi ensuite par l'utilisateur est conservé
+  $arrange = config::byKey('commandLayout', 'epeugeot') != 1;
   foreach (eqLogic::byType('epeugeot') as $eqLogic) {
     $eqLogic->createCommands();
+    if ($arrange) {
+      $eqLogic->arrange();
+    }
   }
+  config::save('commandLayout', 1, 'epeugeot');
 }
 
 function epeugeot_remove() {

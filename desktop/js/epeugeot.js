@@ -24,6 +24,7 @@ function addCmdToTable(_cmd) {
   tr += '<td class="hidden-xs">'
   tr += '<span class="cmdAttr" data-l1key="id"></span>'
   tr += '</td>'
+  tr += '<td class="hidden-xs">' + (epeugeotThemes[init(_cmd.logicalId)] || '') + '</td>'
   tr += '<td>'
   tr += '<div class="input-group">'
   tr += '<input class="cmdAttr form-control input-sm roundedLeft" data-l1key="name" placeholder="{{Nom de la commande}}">'

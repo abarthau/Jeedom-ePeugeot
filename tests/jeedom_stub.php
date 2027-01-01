@@ -25,6 +25,12 @@ class DB {
   public static $pdo;
   public static function &Prepare($_query, $_params, $_type = self::FETCH_TYPE_ROW) {
     $query = str_replace(array('INT NOT NULL AUTO_INCREMENT', "\n      PRIMARY KEY (`id`),", ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'), array('INTEGER PRIMARY KEY AUTOINCREMENT', '', ''), $_query);
+    // SQLite ignore les longueurs de colonnes, MySQL les refuse
+    foreach (array('ext_id' => 96, 'service' => 32, 'mode' => 32, 'cost_kind' => 16, 'place' => 190) as $name => $length) {
+      if (isset($_params[$name]) && preg_match_all('/./us', $_params[$name]) > $length) {
+        throw new Exception('Data too long for column ' . $name);
+      }
+    }
     $statement = self::$pdo->prepare($query);
     $statement->execute($_params);
     $result = null;
@@ -183,9 +189,13 @@ class eqLogic {
   }
   public function getCmd($_type = null, $_logicalId = null) {
     if ($_type === null) {
-      return array_values(array_filter(cmd::$all, function ($_cmd) {
+      $cmds = array_values(array_filter(cmd::$all, function ($_cmd) {
         return $_cmd->getEqLogic_id() == $this->getId();
       }));
+      usort($cmds, function ($_a, $_b) {
+        return $_a->getOrder() - $_b->getOrder();
+      });
+      return $cmds;
     }
     foreach (cmd::$all as $cmd) {
       if ($cmd->getEqLogic_id() == $this->getId() && $cmd->getType() == $_type && $cmd->getLogicalId() == $_logicalId) {

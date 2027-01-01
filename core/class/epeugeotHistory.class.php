@@ -358,7 +358,7 @@ class epeugeotHistory {
           $values += array('lat' => $_lat, 'lon' => $_lon);
         }
         if (!empty($_all['charging_mode']) && $_all['charging_mode'] != 'Aucune') {
-          $values['mode'] = $_all['charging_mode'];
+          $values['mode'] = substr($_all['charging_mode'], 0, 32);
         }
         self::change('charge', $last['id'], $values);
         return false;
@@ -371,7 +371,7 @@ class epeugeotHistory {
       }
       self::insert('charge', array('eqLogic_id' => $id, 'start_ts' => $_now, 'level_start' => $level, 'level_end' => $level,
         'service' => self::defaultService($_lat, $_lon), 'lat' => $_lat, 'lon' => $_lon, 'mileage' => $mileage,
-        'mode' => isset($_all['charging_mode']) && $_all['charging_mode'] != 'Aucune' ? $_all['charging_mode'] : null));
+        'mode' => isset($_all['charging_mode']) && $_all['charging_mode'] != 'Aucune' ? substr($_all['charging_mode'], 0, 32) : null));
       return false;
     }
 
@@ -429,14 +429,15 @@ class epeugeotHistory {
       if (config::byKey('recordPosition', self::PLUGIN, 1) != 1) {
         $values['from_lat'] = $values['from_lon'] = $values['to_lat'] = $values['to_lon'] = null;
       }
-      $known = self::one('SELECT `id` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` = :ext', array('id' => $id, 'ext' => (string) $trip['id']));
+      // L'identifiant de Peugeot est très long et sa stabilité inconnue : l'heure de départ suffit à reconnaître un trajet
+      $known = self::one('SELECT `id` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` IS NOT NULL AND `start_ts` = :start', array('id' => $id, 'start' => $values['start_ts']));
       if ($known !== null) {
         self::change('trip', $known['id'], $values);
         continue;
       }
       self::query('DELETE FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` IS NULL AND `start_ts` < :end AND `end_ts` > :start',
         array('id' => $id, 'start' => $values['start_ts'] - 300, 'end' => $values['end_ts'] + 300));
-      self::insert('trip', array('eqLogic_id' => $id, 'ext_id' => (string) $trip['id']) + $values);
+      self::insert('trip', array('eqLogic_id' => $id, 'ext_id' => 'start:' . $values['start_ts']) + $values);
     }
     return self::totals($id);
   }
