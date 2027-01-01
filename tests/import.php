@@ -71,6 +71,36 @@ epeugeotHistory::importTrips($ev, array(array('id' => 'b', 'start' => strtotime(
 check('estimation gardée après une recharge importée', isset(epeugeotHistory::rebuilt(7900)['2024-07']));
 config::save('evcSynced', $synced, 'epeugeot');
 
+// Kilomètres manquants : estimés d'après le compteur
+$sum = function ($_from = '0', $_to = '9') {
+  $total = 0;
+  foreach (epeugeotHistory::missingDistance(7900) as $day => $km) {
+    $total += $day >= $_from && $day <= $_to ? $km : 0;
+  }
+  return round($total, 1);
+};
+$month = function ($_name) {
+  foreach (epeugeotHistory::months(7900) as $month) {
+    if ($month['month'] == $_name) {
+      return $month;
+    }
+  }
+};
+// 1 000 km manquent, moins les 30 km du trajet importé depuis
+check('km manquants estimés', abs($sum() - 970) < 1 && $sum('2024-06-13') == 0);
+check('bilan du mois', $month('2024-05')['guess_km'] > 300 && abs($month('2024-05')['distance'] - 30 - $month('2024-05')['guess_km']) < .1 && $month('2024-07')['guess_km'] == 0);
+config::save('evcSynced', strtotime('2024-12-01'), 'epeugeot');
+$guess = epeugeotHistory::rebuilt(7900);
+check('recharges estimées avec ces km', isset($guess['2024-05']) && $guess['2024-05']['kwh'] > 60);
+config::save('evcSynced', $synced, 'epeugeot');
+epeugeotHistory::editMonth(7900, '2024-05', array('distance' => '430'));
+check('mois saisi à la main : le reste va aux autres mois', $month('2024-05')['guess_km'] == 0 && $month('2024-05')['distance'] == 430 && abs($sum() - 570) < 5 && $sum('2024-05-01', '2024-05-31') == 0);
+epeugeotHistory::editMonth(7900, '2024-05', array());
+$found = strtotime('2024-05-20 08:00');
+epeugeotHistory::importTrips($ev, array(array('id' => 'c', 'start' => $found, 'end' => $found + 14400, 'distance' => 400, 'energy' => 70)));
+check('vrai trajet retrouvé : estimation réduite', abs($sum() - 570) < 1 && $sum('2024-05-20', '2024-05-20') == 0);
+DB::$pdo->exec('DELETE FROM epeugeot_trip WHERE eqLogic_id = 7900 AND start_ts = ' . $found);
+
 // Durée de conservation, fichier inconnu, retrait
 config::save('historyMonths', 1, 'epeugeot');
 check('trop ancien pour être conservé', epeugeotHistory::importFile($ev, epeugeotImport::read($app), true)['old'] == 5);
@@ -83,8 +113,9 @@ foreach (array("a;b\n1;2", '', "Date;Distance\nx;y") as $text) {
     check('fichier inconnu refusé', true);
   }
 }
-check('import compté', epeugeotHistory::imported(7900) == array('trips' => 4, 'charges' => 1));
+check('import compté', epeugeotHistory::imported(7900) == array('trips' => 4, 'charges' => 1, 'readings' => 4));
 epeugeotHistory::removeImported(7900);
+check('plus d\'estimation sans compteur', epeugeotHistory::missingDistance(7900) == array());
 check('import retiré, le reste est gardé', count($all()) == 2 && count(epeugeotHistory::charges(7900, 0, 2147483647)) == 0);
 epeugeotHistory::removeVehicle(7900);
 config::save('historyMonths', $savedMonths, 'epeugeot');

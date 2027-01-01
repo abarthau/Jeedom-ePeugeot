@@ -173,7 +173,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
       <p class="epHelp">{{Choisissez ici la durée des graphiques et du tableau. La période en haut de la page ne les change pas.}}</p>
       <div class="epPeriods" id="ep_balance" role="group" aria-label="{{Durée des bilans}}" style="margin-bottom:12px;"></div>
       <div class="epCharts" id="ep_charts">
-        <div class="epCard"><span>{{Distance (km)}}</span>
+        <div class="epCard"><span>{{Distance (km)}} <span id="ep_guessKey" style="display:none;"><span class="epKey" style="background:var(--ep-1);"></span>{{Trajets connus}} <span class="epKey" style="background:var(--ep-1);opacity:.45;"></span>{{Estimé}}</span></span>
           <div class="epPlot" id="ep_distance"></div>
           <div class="epAxis"></div>
         </div>
@@ -196,7 +196,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
       <?php } ?>
       <details>
         <summary>{{Que veulent dire « ≈ », « * » et le crayon ?}}</summary>
-        <div>{{« ≈ » : avant l'installation du plugin, les recharges à la maison sont calculées d'après les trajets : énergie consommée, moins recharges des services. « * » : il manque un prix. Crayon à côté d'un nombre : valeur saisie à la main.}}</div>
+        <div>{{« ≈ » devant une distance : des trajets manquent, leurs kilomètres sont calculés d'après le compteur de la voiture et répartis sur la période. « ≈ » devant une énergie ou un coût : avant l'installation du plugin, les recharges à la maison sont calculées d'après les trajets : énergie consommée, moins recharges des services. « * » : il manque un prix. Crayon à côté d'un nombre : valeur saisie à la main.}}</div>
       </details>
       <?php if ($isAdmin) { ?>
         <details id="ep_entryBox">

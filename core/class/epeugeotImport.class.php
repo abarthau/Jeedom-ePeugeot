@@ -86,7 +86,7 @@ class epeugeotImport {
     $columns = array();
     $miles = false;
     foreach ($_titles as $index => $title) {
-      $title = trim(strtolower(strtr($title, array('é' => 'e', 'è' => 'e', 'ê' => 'e', 'û' => 'u', 'ù' => 'u', 'ô' => 'o', 'É' => 'e', 'Û' => 'u', 'Ô' => 'o', '’' => "'", '_' => ' '))));
+      $title = trim(strtolower(strtr((string) $title, array('é' => 'e', 'è' => 'e', 'ê' => 'e', 'û' => 'u', 'ù' => 'u', 'ô' => 'o', 'É' => 'e', 'Û' => 'u', 'Ô' => 'o', '’' => "'", '_' => ' '))));
       if (preg_match('/\/|moyenne|average/', $title) && preg_match('/100|kwh|carburant|fuel/', $title)) {
         continue; // consommation moyenne ou prix à l'unité
       }

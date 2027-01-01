@@ -49,6 +49,9 @@ class epeugeotHistory {
     self::query('CREATE TABLE IF NOT EXISTS `epeugeot_meter` (
       `eqLogic_id` INT NOT NULL, `ts` INT NOT NULL, `kwh` DOUBLE NOT NULL, `raw` DOUBLE NOT NULL, `source` VARCHAR(32) NOT NULL,
       PRIMARY KEY (`eqLogic_id`, `ts`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    self::query('CREATE TABLE IF NOT EXISTS `epeugeot_odometer` (
+      `eqLogic_id` INT NOT NULL, `ts` INT NOT NULL, `km` DOUBLE NOT NULL,
+      PRIMARY KEY (`eqLogic_id`, `ts`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     self::query('CREATE TABLE IF NOT EXISTS `epeugeot_point` (
       `eqLogic_id` INT NOT NULL, `ts` INT NOT NULL, `lat` DOUBLE NOT NULL, `lon` DOUBLE NOT NULL,
       PRIMARY KEY (`eqLogic_id`, `ts`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
@@ -59,7 +62,7 @@ class epeugeotHistory {
   }
 
   public static function dropTables() {
-    foreach (array('trip', 'charge', 'point', 'month', 'meter') as $name) {
+    foreach (array('trip', 'charge', 'point', 'month', 'meter', 'odometer') as $name) {
       self::query('DROP TABLE IF EXISTS `epeugeot_' . $name . '`');
     }
   }
@@ -90,7 +93,7 @@ class epeugeotHistory {
   }
 
   public static function removeVehicle($_id) {
-    foreach (array('trip', 'charge', 'point', 'month', 'meter') as $name) {
+    foreach (array('trip', 'charge', 'point', 'month', 'meter', 'odometer') as $name) {
       self::query('DELETE FROM `epeugeot_' . $name . '` WHERE `eqLogic_id` = :id', array('id' => $_id));
     }
   }
@@ -106,6 +109,7 @@ class epeugeotHistory {
     self::query('DELETE FROM `epeugeot_trip` WHERE `end_ts` < :ts', $limit);
     self::query('DELETE FROM `epeugeot_charge` WHERE `end_ts` < :ts', $limit);
     self::query('DELETE FROM `epeugeot_point` WHERE `ts` < :ts', $limit);
+    self::query('DELETE FROM `epeugeot_odometer` WHERE `ts` < :ts', $limit);
   }
 
   /* --------------------------------- Lieux ---------------------------------- */
@@ -881,6 +885,7 @@ class epeugeotHistory {
       $result['total'] = round(array_sum(array_column($rows, 'kwh')), 1);
       return $result;
     }
+    $result['readings'] = self::addReadings($_eqLogic->getId(), $rows, $_save);
     if ($_file['kind'] == 'trips') {
       $result = self::completeTrips($_eqLogic, $rows, $_save, $result);
       $result['gaps'] = self::gaps($_eqLogic->getId(), $_file['rows']);
@@ -1002,16 +1007,135 @@ class epeugeotHistory {
     return $gaps;
   }
 
+  /** Garde le compteur kilométrique donné par un fichier. Retourne le nombre de valeurs nouvelles. */
+  private static function addReadings($_id, $_rows, $_save) {
+    $known = array_flip(array_column(self::query('SELECT `ts` FROM `epeugeot_odometer` WHERE `eqLogic_id` = :id', array('id' => $_id)), 'ts'));
+    $new = array();
+    foreach ($_rows as $row) {
+      if ($row['odometer'] > 0 && !isset($known[$row['end']])) {
+        $new[$row['end']] = $row['odometer'];
+      }
+    }
+    foreach ($_save ? array_chunk($new, 100, true) : array() as $chunk) {
+      $groups = array();
+      $params = array('id' => $_id);
+      foreach ($chunk as $ts => $km) {
+        $index = count($groups);
+        $groups[] = '(:id, :ts' . $index . ', :km' . $index . ')';
+        $params += array('ts' . $index => $ts, 'km' . $index => $km);
+      }
+      self::query('REPLACE INTO `epeugeot_odometer` (`eqLogic_id`, `ts`, `km`) VALUES ' . implode(', ', $groups), $params);
+    }
+    return count($new);
+  }
+
+  /**
+   * Kilomètres estimés par jour : ceux que le compteur montre en plus des trajets connus. Calculés à chaque fois, ils
+   * disparaissent quand les vrais trajets arrivent. Seulement après l'import d'un fichier qui donne le compteur.
+   */
+  public static function missingDistance($_id, $_now = null) {
+    $now = $_now === null ? time() : $_now;
+    $points = array();
+    foreach (self::query('SELECT `ts`, `km` FROM `epeugeot_odometer` WHERE `eqLogic_id` = :id', array('id' => $_id)) as $row) {
+      $points[intval($row['ts'])] = floatval($row['km']);
+    }
+    if (count($points) == 0) {
+      return array();
+    }
+    $first = min(array_keys($points));
+    foreach (self::query('SELECT `end_ts`, `mileage` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `mileage` > 0 AND `end_ts` > :first', array('id' => $_id, 'first' => $first)) as $row) {
+      $points += array(intval($row['end_ts']) => floatval($row['mileage']));
+    }
+    $eqLogic = eqLogic::byId($_id);
+    $cmd = is_object($eqLogic) ? $eqLogic->getCmd('info', 'mileage') : null;
+    if (is_object($cmd) && is_numeric($cmd->execCmd()) && $cmd->execCmd() > 0) {
+      $points[$now] = floatval($cmd->execCmd());
+    }
+    ksort($points);
+
+    // Écart entre le compteur et les trajets connus, à chaque relevé. Une minute de marge : les fichiers n'ont pas les secondes
+    $trips = self::query('SELECT `start_ts`, `end_ts`, `distance` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `end_ts` > :first ORDER BY `end_ts`', array('id' => $_id, 'first' => $first + 59));
+    $driven = array();
+    foreach ($trips as $trip) {
+      for ($ts = $trip['start_ts']; $ts < $trip['end_ts'] + 86400; $ts += 86400) {
+        $driven[date('Y-m-d', min($ts, $trip['end_ts']))] = true;
+      }
+    }
+    $steps = array();
+    $index = 0;
+    $known = $last = 0;
+    foreach ($points as $ts => $km) {
+      if ($km < $last) {
+        continue; // relevé incohérent
+      }
+      for (; $index < count($trips) && $trips[$index]['end_ts'] <= $ts + 59; $index++) {
+        $known += $trips[$index]['distance'];
+      }
+      $last = $km;
+      $steps[] = array('ts' => $ts, 'gap' => $km - $known);
+    }
+    // Un écart rattrapé ensuite n'est qu'un décalage d'horaire ou un arrondi
+    for ($i = count($steps) - 2; $i >= 0; $i--) {
+      $steps[$i]['gap'] = min($steps[$i]['gap'], $steps[$i + 1]['gap']);
+    }
+
+    $entered = self::enteredDistance($_id);
+    $days = array();
+    for ($i = 1; $i < count($steps); $i++) {
+      $missing = $steps[$i]['gap'] - $steps[$i - 1]['gap'];
+      if ($missing < 5) {
+        continue;
+      }
+      $all = $empty = $run = array();
+      for ($ts = strtotime(date('Y-m-d 12:00:00', $steps[$i - 1]['ts'])); date('Y-m-d', $ts) <= date('Y-m-d', $steps[$i]['ts']); $ts = strtotime('+1 day', $ts)) {
+        $day = date('Y-m-d', $ts);
+        $month = substr($day, 0, 7);
+        $all[] = $day;
+        if (isset($entered[$month])) {
+          $missing -= $entered[$month] / date('t', $ts); // déjà compté dans la distance saisie à la main
+        }
+        if (isset($driven[$day])) {
+          $run = array();
+        } else {
+          $run[] = $day;
+          // Au moins une semaine sans trajet connu : c'est là qu'il en manque
+          $empty = count($run) == 7 ? array_merge($empty, $run) : (count($run) > 7 ? array_merge($empty, array($day)) : $empty);
+        }
+      }
+      $free = array_filter(count($empty) > 0 ? $empty : $all, function ($_day) use ($entered) {
+        return !isset($entered[substr($_day, 0, 7)]);
+      });
+      foreach ($missing > 0 ? $free : array() as $day) {
+        $days[$day] = (isset($days[$day]) ? $days[$day] : 0) + $missing / count($free);
+      }
+    }
+    ksort($days);
+    return $days;
+  }
+
+  /** Mois dont la distance est saisie à la main : kilomètres en plus des trajets connus. */
+  private static function enteredDistance($_id) {
+    $result = array();
+    foreach (self::query('SELECT `month`, `distance` FROM `epeugeot_month` WHERE `eqLogic_id` = :id AND `distance` IS NOT NULL', array('id' => $_id)) as $row) {
+      $from = strtotime($row['month'] . '-01');
+      $trips = self::one('SELECT SUM(`distance`) AS `km` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `start_ts` >= :from AND `start_ts` < :to', array('id' => $_id, 'from' => $from, 'to' => strtotime('+1 month', $from)));
+      $result[$row['month']] = max(0, $row['distance'] - floatval($trips['km']));
+    }
+    return $result;
+  }
+
   /** Nombre de trajets et de recharges venus d'un fichier. */
   public static function imported($_id) {
     $trips = self::one("SELECT COUNT(*) AS `n` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` LIKE 'file:%'", array('id' => $_id));
     $charges = self::one('SELECT COUNT(*) AS `n` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `imported` = 1', array('id' => $_id));
-    return array('trips' => intval($trips['n']), 'charges' => intval($charges['n']));
+    $readings = self::one('SELECT COUNT(*) AS `n` FROM `epeugeot_odometer` WHERE `eqLogic_id` = :id', array('id' => $_id));
+    return array('trips' => intval($trips['n']), 'charges' => intval($charges['n']), 'readings' => intval($readings['n']));
   }
 
   public static function removeImported($_id) {
     self::query("DELETE FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` LIKE 'file:%'", array('id' => $_id));
     self::query('DELETE FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `imported` = 1', array('id' => $_id));
+    self::query('DELETE FROM `epeugeot_odometer` WHERE `eqLogic_id` = :id', array('id' => $_id));
   }
 
   /* -------------------------- Maison ou service de recharge ------------------------- */
@@ -1150,6 +1274,12 @@ class epeugeotHistory {
       // Un trajet sans énergie connue compte pour la consommation moyenne
       $balances[$month] = (isset($balances[$month]) ? $balances[$month] : 0) + ($trip['energy'] > 0 ? $trip['energy'] : $trip['distance'] * $energy / $distance);
     }
+    foreach (self::missingDistance($_id) as $day => $km) {
+      if ($day >= date('Y-m-d', $from) && $day < date('Y-m-d', $since)) {
+        $month = substr($day, 0, 7);
+        $balances[$month] = (isset($balances[$month]) ? $balances[$month] : 0) + $km * $energy / $distance;
+      }
+    }
     foreach (self::query('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `start_ts` >= :from AND `start_ts` < :to AND `end_ts` IS NOT NULL AND `hidden` = 0', array('id' => $_id, 'from' => $from, 'to' => $since)) as $charge) {
       $month = date('Y-m', $charge['start_ts']);
       $stored = $charge['energy'] !== null ? $charge['energy'] : floatval($charge['billed']) * (1 - $loss);
@@ -1220,7 +1350,7 @@ class epeugeotHistory {
       $separator = key($counts);
       $columns = array();
       foreach (str_getcsv($line, $separator, '"', '\\') as $index => $title) {
-        $title = strtolower(strtr($title, array('é' => 'e', 'è' => 'e', 'ê' => 'e', 'û' => 'u', 'ù' => 'u', 'É' => 'e', 'Û' => 'u', 'ô' => 'o', '_' => ' ')));
+        $title = strtolower(strtr((string) $title, array('é' => 'e', 'è' => 'e', 'ê' => 'e', 'û' => 'u', 'ù' => 'u', 'É' => 'e', 'Û' => 'u', 'ô' => 'o', '_' => ' ')));
         $unitPrice = preg_match('/(prix|price|tarif|cout|cost)/', $title) && preg_match('/kwh|minute/', $title);
         foreach ($patterns as $name => $pattern) {
           // Le montant TTC est préféré au montant hors taxe
@@ -1341,7 +1471,7 @@ class epeugeotHistory {
     $from = max($from, strtotime(date('Y-m-01') . ' -' . (self::MAX_MONTHS - 1) . ' months'));
     $months = array();
     for ($ts = $from; $ts <= time(); $ts = strtotime(date('Y-m-01', $ts) . ' +1 month')) {
-      $months[date('Y-m', $ts)] = array('distance' => 0, 'used' => 0, 'measured' => 0, 'paid' => 0, 'home_kwh' => 0, 'away_kwh' => 0, 'home' => 0, 'away' => 0, 'guess_kwh' => 0, 'guess' => 0, 'home_unpriced' => 0, 'away_unpriced' => 0);
+      $months[date('Y-m', $ts)] = array('distance' => 0, 'used' => 0, 'measured' => 0, 'paid' => 0, 'home_kwh' => 0, 'away_kwh' => 0, 'home' => 0, 'away' => 0, 'guess_km' => 0, 'guess_kwh' => 0, 'guess' => 0, 'home_unpriced' => 0, 'away_unpriced' => 0);
     }
     foreach (self::trips($_id, $from, 2147483647) as $trip) {
       $month = date('Y-m', $trip['start_ts']);
@@ -1365,6 +1495,13 @@ class epeugeotHistory {
       }
     }
     $listed = $months;
+    foreach (self::missingDistance($_id) as $day => $km) {
+      $month = substr($day, 0, 7);
+      if (isset($months[$month])) {
+        $months[$month]['guess_km'] += $km;
+        $months[$month]['distance'] += $km;
+      }
+    }
     foreach (self::rebuilt($_id) as $month => $guess) {
       if (isset($months[$month])) {
         $months[$month]['guess_kwh'] = $guess['kwh'];
@@ -1409,6 +1546,7 @@ class epeugeotHistory {
     $rate = isset($_entered['rate']) ? $_entered['rate'] / 100 : ($_values['measured'] > 0 ? $_values['used'] / $_values['measured'] : 0);
     if (isset($_entered['distance']) || isset($_entered['rate'])) {
       $_values['distance'] = isset($_entered['distance']) ? $_entered['distance'] : $_values['distance'];
+      $_values['guess_km'] = isset($_entered['distance']) ? 0 : $_values['guess_km'];
       $_values['measured'] = $rate > 0 ? $_values['distance'] : 0;
       $_values['used'] = $rate * $_values['distance'];
     }

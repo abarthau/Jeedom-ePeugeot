@@ -224,6 +224,7 @@
     var done = data.charges.filter(function (charge) { return charge.end_ts !== null })
     var atHome = done.filter(function (charge) { return charge.service == 'home' })
     var guessed = guesses()
+    var guessedKm = Math.round(sum(months, 'guess_km'))
     var homeCost = sum(atHome, 'cost') + extra('home')
     var homeEnergy = sum(atHome, 'paid') + extra('home_kwh')
     var cost = sum(done, 'cost') + extra('home') + extra('away')
@@ -237,7 +238,7 @@
     var awayCost = cost - homeCost
     byId('tiles').textContent = ''
     ;[
-      ['{{Distance parcourue}}', number(distance, 0) + ' km', [count(data.trips.length, '{{trajet}}', '{{trajets}}')]],
+      ['{{Distance parcourue}}', (guessedKm > 0 ? '≈ ' : '') + number(distance, 0) + ' km', [count(data.trips.length, '{{trajet}}', '{{trajets}}')]],
       ['{{Consommation moyenne}}', number((sum(measured, 'energy') + extra('used')) / (sum(measured, 'distance') + extra('measured')) * 100, 1) + ' kWh', ['{{pour 100 km, en roulant}}']],
       ['{{Énergie rechargée}}', number(energy, 0) + ' kWh', [count(done.length, '{{recharge}}', '{{recharges}}')], [homeEnergy, energy - homeEnergy, ' kWh', 0]],
       ['{{Coût des recharges}}', number(cost, 2) + ' €', ['{{sur la période}}'], [homeCost, awayCost, ' €', 2]],
@@ -269,6 +270,7 @@
     }).map(function (item) { return item[1] + ' : ' + longDate(new Date(data.since[item[0]] * 1000)) }).join(', ')
     if (starts) notes.push(starts.charAt(0).toUpperCase() + starts.slice(1) + '.')
     if (unpriced) notes.push(count(unpriced, '{{recharge sans prix : le coût est incomplet.}}', '{{recharges sans prix : le coût est incomplet.}}'))
+    if (guessedKm > 0) notes.push(number(guessedKm, 0) + ' {{km sont estimés d\'après le compteur kilométrique : les trajets manquent.}}')
     if (guessed.length) notes.push('{{Une partie des recharges à la maison est estimée d\'après les trajets.}}')
     if (entered) notes.push('{{Ces totaux comprennent des valeurs saisies à la main.}}')
     byId('notes').textContent = ''
@@ -279,7 +281,7 @@
     byId('tabTrips').querySelector('.epCount').textContent = '(' + data.trips.length + ')'
     byId('tabCharges').querySelector('.epCount').textContent = '(' + data.charges.length + ')'
     byId('all').style.display = 'none'
-    if (isAdmin) byId('importRemove').style.display = data.imported.trips + data.imported.charges > 0 ? '' : 'none'
+    if (isAdmin) byId('importRemove').style.display = data.imported.trips + data.imported.charges + data.imported.readings > 0 ? '' : 'none'
     displayTrips()
     displayCharges()
     displayMonths()
@@ -414,6 +416,7 @@
         var bar = column.appendChild(element('div', null, 'epBarV' + (position == 0 ? ' epTop' : '')))
         bar.style.height = Math.max(1, item.values[serie.key] / max * 80) + '%'
         bar.style.background = 'var(' + serie.color + ')'
+        if (serie.light) bar.style.opacity = .45
       })
       axis.appendChild(element('span', item.axis))
     })
@@ -477,7 +480,14 @@
       })
     }
     byId('charts').classList.toggle('epLong', items.length > 13)
-    chart('distance', items, [{ key: 'distance', name: '', color: '--ep-1' }], 0, 'km')
+    items.forEach(function (item) {
+      item.values = Object.assign({}, item.values, { known_km: Math.max(0, (item.values.distance || 0) - (item.values.guess_km || 0)) })
+    })
+    var guessed = items.some(function (item) { return Math.round(item.values.guess_km) > 0 })
+    byId('guessKey').style.display = guessed ? '' : 'none'
+    chart('distance', items, guessed
+      ? [{ key: 'known_km', name: '{{Trajets connus}}', color: '--ep-1' }, { key: 'guess_km', name: '{{Estimé}}', color: '--ep-1', light: true }]
+      : [{ key: 'distance', name: '', color: '--ep-1' }], 0, 'km')
     chart('cost', items, [{ key: 'home', name: '{{Maison}}', color: '--ep-1' }, { key: 'away', name: '{{Services}}', color: '--ep-2' }], 2, '€')
     byId('months').closest('.epWide').hidden = view == 'years'
     byId('years').closest('.epWide').hidden = view != 'years'
@@ -501,7 +511,7 @@
       var row = body.appendChild(element('tr', null, item[2] ? 'epTotal' : ''))
       row.appendChild(element('td', item[0]))
       ;[
-        number(values.distance, 0), values.measured > 0 && values.used > 0 ? number(values.used / values.measured * 100, 1) : '–',
+        (Math.round(values.guess_km) > 0 ? '≈ ' : '') + number(values.distance, 0), values.measured > 0 && values.used > 0 ? number(values.used / values.measured * 100, 1) : '–',
         about + number(values.home_kwh, 1), aboutCost + number(values.home, 2), number(values.away_kwh, 1), number(values.away, 2),
         aboutCost + number(cost, 2) + (values.unpriced ? ' *' : ''), values.distance > 0 ? number(cost / values.distance * 100, 2) : '–'
       ].forEach(function (text, index) {
@@ -665,9 +675,12 @@
       _result.gaps.forEach(function (gap) {
         line('• {{du}} ' + fullDay(gap.from) + ' {{au}} ' + fullDay(gap.to) + ' : ' + number(gap.km, 0) + ' km')
       })
-      line('{{Pour en tenir compte, saisissez la distance totale de ces mois dans l\'onglet Bilans, avec « Compléter ou corriger un mois ».}}')
+      line('{{Ces kilomètres seront estimés et répartis sur la période, avec le signe « ≈ », dans l\'onglet Bilans.}}')
     }
-    if (!bills && _result.added == 0) return
+    if (!bills && _result.added == 0) {
+      if (!_result.readings) return
+      line('{{Le kilométrage au compteur de ce fichier est nouveau : ajoutez-le pour estimer les kilomètres manquants.}}')
+    }
     var bar = box.appendChild(element('div', null, 'epFilters'))
     bar.style.marginTop = '8px'
     var service
