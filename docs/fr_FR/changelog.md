@@ -3,6 +3,7 @@
 ## 1.2.1
 
 - Correction : aucune recharge n'était relevée sur un compte EVC-net avec une simple carte (Electro-Mob...). Le site refusait la demande du plugin avec une erreur 500. Tout l'historique du compte est maintenant lu.
+- Logo et bannière aux couleurs de Jeedom.
 
 ## 1.2.0
 
