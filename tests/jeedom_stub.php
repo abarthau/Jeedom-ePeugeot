@@ -58,6 +58,11 @@ function getTemplate($_folder, $_version, $_filename, $_plugin) {
 function template_replace($_array, $_subject) {
   return str_replace(array_keys($_array), array_values($_array), $_subject);
 }
+class translate {
+  public static function exec($_content, $_name = '', $_backslash = false) {
+    return $_name == '' ? $_content : preg_replace('/{{(.*?)}}/s', '$1', $_content);
+  }
+}
 /* Accesseurs get/set génériques, comme sur les objets Jeedom */
 trait stubObject {
   public $data = array();

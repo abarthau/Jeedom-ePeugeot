@@ -144,7 +144,7 @@
         button('wakeup', 'fa-bell', '{{Réveiller le véhicule}}', false)
 
         var foot = []
-        if (has('command_status')) foot.push(value('command_status'))
+        if (has('command_status')) foot.push('{{Dernière commande}} : ' + value('command_status'))
         if (has('updated_at')) foot.push('{{Données du}} ' + value('updated_at'))
         if (has('online') && !on('online')) foot.push('{{Peugeot injoignable}}')
         find('.epFoot').textContent = foot.join(' · ')

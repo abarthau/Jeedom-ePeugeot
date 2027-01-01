@@ -66,6 +66,7 @@ check('aucun jeton dans les logs', strpos(implode("\n", log::$lines), 'é"') ===
 
 // Tuile
 $html = $car->toHtml();
+check('tuile : textes sans accolades', strpos($html, '{{') === false && strpos($html, 'Données du') !== false);
 check('tuile : texte hostile neutralisé', substr_count($html, '</script>') == 1);
 check('tuile : aucun repère oublié', !preg_match('/#(ep_data|uid|id|width|refresh_id)#/', $html));
 $car->setConfiguration('widgetStandard', 1);

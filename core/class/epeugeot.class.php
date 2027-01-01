@@ -466,7 +466,9 @@ class epeugeot extends eqLogic {
     }
     // Textes venant de Peugeot : aucun caractère HTML ne doit passer dans le script
     $replace['#ep_data#'] = json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-    return $this->postToHtml($_version, template_replace($replace, getTemplate('core', 'dashboard', 'epeugeot', __CLASS__)));
+    // Le coeur ne traduit pas les modèles des plugins : sans cela, les accolades {{ }} s'affichent
+    $template = translate::exec(getTemplate('core', 'dashboard', 'epeugeot', __CLASS__), 'plugins/epeugeot/core/template/dashboard/epeugeot.html');
+    return $this->postToHtml($_version, template_replace($replace, $template));
   }
 }
 
