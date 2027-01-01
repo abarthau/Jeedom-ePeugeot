@@ -7,12 +7,14 @@ Peugeot ne propose pas d'API aux particuliers. Le fonctionnement est repris des 
 psa_car_controller (GPL v3) et homeassistant-stellantis-vehicles (MIT).
 """
 
+import hashlib
 import json
 import logging
 import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote, urlencode
 
@@ -49,6 +51,45 @@ def extract_code(text):
     text = text.strip().strip('"\'')
     match = re.search(r'(?:^|[?&])code=([^&#\s"\']+)', text)
     return unquote(match.group(1) if match else text.split('&', 1)[0])
+
+
+def picture_key(url):
+    """Empreinte de l'image, ou None si elle n'est pas lisible."""
+    try:
+        response = requests.get(url, timeout=10)
+    except requests.RequestException:
+        return None
+    data = response.content
+    if not response.ok or not response.headers.get('Content-Type', '').startswith('image/'):
+        return None
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        # Seuls les blocs de l'image comptent : une date de création peut changer à chaque téléchargement
+        kept, position = [], 8
+        while position + 8 <= len(data):
+            end = position + 12 + int.from_bytes(data[position:position + 4], 'big')
+            if data[position + 4:position + 8] in (b'IHDR', b'PLTE', b'tRNS', b'IDAT'):
+                kept.append(data[position:end])
+            position = end
+        data = b''.join(kept)
+    return hashlib.sha256(data).hexdigest()
+
+
+def unique_pictures(urls):
+    """Peugeot donne parfois la même image à plusieurs adresses. Retourne les photos différentes, et {doublon: photo gardée}."""
+    urls = list(dict.fromkeys(urls))
+    if len(urls) < 2:
+        return urls, {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        keys = list(pool.map(picture_key, urls))
+    first, unique, same = {}, [], {}
+    for url, key in zip(urls, keys):
+        if key is not None and key in first:
+            same[url] = first[key]
+            continue
+        if key is not None:
+            first[key] = url
+        unique.append(url)
+    return unique, same
 
 
 class Psa:
@@ -191,10 +232,11 @@ class Psa:
         result = []
         for vehicle in ((data or {}).get('_embedded') or {}).get('vehicles') or []:
             pictures = [url for url in vehicle.get('pictures') or [] if str(url).startswith('https://')]
+            pictures, same = unique_pictures(pictures)
             result.append({
                 'id': vehicle['id'], 'vin': vehicle['vin'], 'brand': vehicle.get('brand') or '',
                 'label': vehicle.get('label') or '', 'motorization': vehicle.get('motorization') or '',
-                'picture': next(iter(pictures), ''), 'pictures': pictures,
+                'picture': next(iter(pictures), ''), 'pictures': pictures, 'same_pictures': same,
             })
         return result
 

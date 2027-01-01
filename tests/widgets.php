@@ -34,6 +34,23 @@ $picture = function ($_view) use ($widgets, $first) {
 };
 $first->setConfiguration('pictures', array('https://p.test/1.png', 'https://p.test/2.png', 'javascript:x'));
 check('photo choisie', $picture('1') == 'https://p.test/2.png' && $picture('') == 'https://p.test/1.png' && $picture('9') == 'https://p.test/1.png' && $picture('drawing') === '');
+$seen = function ($_urls) {
+  return array_map(function ($_name) {
+    return 'https://p.test/' . $_name . '.png';
+  }, $_urls);
+};
+$first->setConfiguration('pictures', $seen(array('a', 'a2', 'b', 'b2')));
+$widgets[0]->setConfiguration('widgetVehicle', $first->getId());
+$views = array();
+foreach (array('0', '1', '2', '3', 'drawing') as $view) {
+  $first->setConfiguration('pictures', $seen(array('a', 'a2', 'b', 'b2')));
+  $widgets[0]->setConfiguration('widgetView', $view);
+  epeugeot::sync(array(array('id' => 'x', 'vin' => $first->getLogicalId(), 'brand' => 'AP', 'label' => '', 'motorization' => 'Electric', 'picture' => 'https://p.test/a.png', 'services' => array(),
+    'pictures' => $seen(array('a', 'b')), 'same_pictures' => array('https://p.test/a2.png' => 'https://p.test/a.png', 'https://p.test/b2.png' => 'https://p.test/b.png'))));
+  $views[] = $widgets[0]->getConfiguration('widgetView');
+}
+check('photos en double retirées : chaque widget garde son image', $views === array('0', '0', '1', '1', 'drawing') && count($first->pictures()) == 2);
+$widgets[0]->setConfiguration('widgetView', '0');
 $first->setConfiguration('pictures', '');
 $first->setConfiguration('picture', '');
 check('aucune photo : dessin', $picture('0') === '');

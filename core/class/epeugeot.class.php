@@ -344,6 +344,27 @@ class epeugeot extends eqLogic {
     }));
   }
 
+  /** Nouvelle liste de photos. Un widget désigne sa photo par son rang : il garde la même image si la liste change. */
+  private function replacePictures($_pictures, $_same) {
+    $old = $this->pictures();
+    $this->setConfiguration('pictures', $_pictures);
+    if ($this->getId() == '' || $old == $_pictures) {
+      return;
+    }
+    foreach (self::widgets($this->getId()) as $widget) {
+      $view = $widget->getConfiguration('widgetView');
+      if (!is_numeric($view) || !isset($old[intval($view)])) {
+        continue;
+      }
+      $url = $old[intval($view)];
+      $new = array_search(isset($_same[$url]) ? $_same[$url] : $url, $_pictures, true);
+      if ($new !== false && $new != $view) {
+        $widget->setConfiguration('widgetView', (string) $new);
+        $widget->save();
+      }
+    }
+  }
+
   /** Widgets d'un véhicule, ou tous. */
   public static function widgets($_vehicleId = null) {
     return array_values(array_filter(eqLogic::byType(__CLASS__), function ($_eqLogic) use ($_vehicleId) {
@@ -636,7 +657,7 @@ class epeugeot extends eqLogic {
         $eqLogic->setConfiguration($key, $vehicle[$key]);
       }
       if (!empty($vehicle['pictures'])) {
-        $eqLogic->setConfiguration('pictures', $vehicle['pictures']);
+        $eqLogic->replacePictures($vehicle['pictures'], isset($vehicle['same_pictures']) ? $vehicle['same_pictures'] : array());
       }
       if (count($vehicle['services']) > 0) {
         $eqLogic->setConfiguration('services', implode(', ', $vehicle['services']));

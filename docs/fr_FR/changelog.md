@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.4
+
+- Widgets : les photos du véhicule en double sont retirées de la liste. Cliquez sur **Synchroniser** pour les nettoyer ; vos widgets gardent leur image.
+
 ## 1.3.3
 
 - Notification de fin de charge, par la commande de votre choix (application mobile, mail, Telegram...), et nouvelle info **Charge terminée** pour les scénarios.
