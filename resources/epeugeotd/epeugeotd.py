@@ -60,7 +60,9 @@ class Jeedom:
     def post(self, payload):
         """Réponse de Jeedom, ou None s'il n'a pas accepté le message."""
         try:
-            response = requests.post(self.url, params={'apikey': self.apikey}, json=payload, timeout=20)
+            # Clé dans un en-tête : dans l'adresse, elle resterait dans les journaux du serveur web
+            response = requests.post(self.url, headers={'X-Epeugeot-Key': self.apikey}, json=payload, timeout=20,
+                                     allow_redirects=False)
             data = response.json() if response.ok else {}
         except (requests.RequestException, ValueError) as e:
             LOG.warning('Jeedom injoignable : %s', type(e).__name__)

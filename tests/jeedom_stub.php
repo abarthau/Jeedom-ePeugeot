@@ -64,6 +64,14 @@ class jeedom {
   public static function getApiKey($_plugin) {
     return 'KEY';
   }
+  public static $hardware = 'diy';
+  public static function getHardwareName() {
+    return self::$hardware;
+  }
+  /** Comme Jeedom : la clé du plugin, ou celle de n'importe quel utilisateur */
+  public static function apiAccess($_key, $_plugin) {
+    return $_key === 'KEY' || $_key === 'USERKEY';
+  }
   public static function versionAlias($_version) {
     return $_version;
   }

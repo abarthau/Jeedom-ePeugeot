@@ -186,7 +186,7 @@ class FakeApi:
 
     def route(self, method, path, query, body, headers):
         if path == '/jeedom':
-            if self.jeedom_down or query.get('apikey') != 'KEY':
+            if self.jeedom_down or headers.get('X-Epeugeot-Key') != 'KEY' or query:  # jamais la clé dans l'adresse
                 return 500, {}
             message = json.loads(body)
             self.messages.append(message)

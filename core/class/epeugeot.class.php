@@ -154,6 +154,33 @@ class epeugeot extends eqLogic {
     }
   }
 
+  /**
+   * Seul le démon, sur la même machine et avec la clé du plugin, peut parler à Jeedom : la réponse contient les jetons.
+   * jeedom::apiAccess ne suffit pas : il accepte aussi la clé personnelle de tout utilisateur.
+   */
+  public static function daemonAllowed($_server, $_key) {
+    $addresses = array(isset($_server['REMOTE_ADDR']) ? $_server['REMOTE_ADDR'] : '');
+    // Derrière un proxy local, la vraie origine est dans ces en-têtes
+    foreach (array('HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP') as $name) {
+      if (isset($_server[$name])) {
+        $addresses = array_merge($addresses, explode(',', $_server[$name]));
+      }
+    }
+    if (isset($_server['HTTP_FORWARDED'])) {
+      return false;
+    }
+    // Sous Docker, Jeedom donne au démon son adresse réseau : l'appel arrive alors d'une adresse privée
+    $docker = jeedom::getHardwareName() == 'docker';
+    foreach ($addresses as $address) {
+      $address = trim($address);
+      $private = filter_var($address, FILTER_VALIDATE_IP) !== false && filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE) === false;
+      if (!($docker && $private) && !preg_match('/^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/i', $address)) {
+        return false;
+      }
+    }
+    return hash_equals((string) jeedom::getApiKey(__CLASS__), $_key) && jeedom::apiAccess($_key, __CLASS__);
+  }
+
   /** Configuration remise au démon à sa demande. */
   public static function daemonConfig() {
     $session = config::byKey('session', __CLASS__, '');
@@ -340,8 +367,7 @@ class epeugeot extends eqLogic {
     $type = $this->getConfiguration('widgetType');
     $data = array('found' => false);
     if (is_object($vehicle) && $vehicle->getEqType_name() == __CLASS__ && !$vehicle->isWidget() && !$vehicle->isService() && $vehicle->hasRight('r')) {
-      $data = $vehicle->tileData();
-      unset($data['infos']['latitude'], $data['infos']['longitude']);
+      $data = $vehicle->tileData(self::WIDGET_INFOS, self::WIDGET_ACTIONS);
       $pictures = $vehicle->pictures();
       $view = $this->getConfiguration('widgetView');
       // Sans photo, le widget affiche le dessin du plugin
@@ -939,8 +965,16 @@ class epeugeot extends eqLogic {
     return $this->renderTile($_version, $replace, $this->tileData(), 'epeugeot');
   }
 
+  /** Seules informations envoyées aux pages par la tuile et les widgets : la position du véhicule n'en fait pas partie. */
+  const TILE_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_start_time', 'charge_limit', 'plugged',
+    'offpeak_stop', 'offpeak_stop_at', 'moving', 'ignition', 'locked', 'doors_open', 'alerts', 'precond', 'outside_temp', 'at_home', 'home_distance',
+    'mileage', 'command_status', 'updated_at', 'online');
+  const WIDGET_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_limit', 'plugged', 'offpeak_stop',
+    'offpeak_stop_at', 'moving', 'locked', 'precond', 'outside_temp', 'at_home', 'home_distance', 'command_status', 'month_cost', 'month_home_cost');
+  const WIDGET_ACTIONS = array('charge_start', 'charge_stop', 'offpeak_stop_on', 'offpeak_stop_off', 'precond_start', 'precond_stop');
+
   /** Valeurs et commandes du véhicule, pour la tuile et les widgets. */
-  private function tileData() {
+  private function tileData($_infos = self::TILE_INFOS, $_actions = null) {
     $picture = $this->getConfiguration('picture');
     $data = array(
       'infos' => array(),
@@ -950,8 +984,11 @@ class epeugeot extends eqLogic {
     $data['offpeak'] = epeugeotHistory::nextOffPeakEnd(time()) !== null;
     foreach ($this->getCmd() as $cmd) {
       if ($cmd->getType() == 'info') {
+        if (!in_array($cmd->getLogicalId(), $_infos)) {
+          continue;
+        }
         $data['infos'][$cmd->getLogicalId()] = array('id' => $cmd->getId(), 'value' => $cmd->execCmd());
-      } elseif ($cmd->getIsVisible() == 1) {
+      } elseif ($cmd->getIsVisible() == 1 && ($_actions === null || in_array($cmd->getLogicalId(), $_actions))) {
         $data['actions'][$cmd->getLogicalId()] = $cmd->getId();
       }
     }

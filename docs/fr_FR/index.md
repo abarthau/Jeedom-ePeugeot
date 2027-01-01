@@ -177,6 +177,7 @@ Véhicule arrêté, les données peuvent dater de plusieurs heures. Un scénario
 ## Sécurité
 
 - Les jetons Peugeot et le code PIN sont conservés chiffrés dans la base Jeedom. Ils figurent donc dans vos sauvegardes.
+- Seul le démon, avec la clé API du plugin, peut lire ces accès : un message « refusé » dans le log **epeugeot** signale une autre tentative.
 - L'historique des positions et le mot de passe du compte de recharge (chiffré) sont aussi dans la base Jeedom et ses sauvegardes.
 - Toute personne qui a accès à l'équipement voit ses trajets dans le panneau.
 - Toute personne qui peut exécuter les commandes de l'équipement peut **déverrouiller le véhicule**. Limitez les droits dans Jeedom, ou désactivez la commande en la masquant dans la tuile et en réservant l'équipement aux administrateurs.

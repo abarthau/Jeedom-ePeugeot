@@ -3,6 +3,9 @@
 ## 1.3.1
 
 - Le prix du kWh est partout indiqué (TTC).
+- Sécurité : Jeedom ne remet les accès Peugeot et Electro-Mob qu'au démon, sur la même machine (réseau privé sous Docker) et avec la clé du plugin. La clé personnelle d'un utilisateur est refusée.
+- Sécurité : la clé du plugin ne passe plus dans l'adresse des requêtes, donc plus dans les journaux du serveur web.
+- Sécurité : la position exacte du véhicule n'est plus envoyée aux pages par la tuile et les widgets. Celle du domicile n'est lisible qu'avec un droit sur le véhicule.
 
 ## 1.3.0
 

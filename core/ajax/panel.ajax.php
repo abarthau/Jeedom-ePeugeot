@@ -18,7 +18,7 @@ try {
   ajax::init();
 
   $eqLogic = eqLogic::byId(init('id'));
-  if (!is_object($eqLogic) || $eqLogic->getEqType_name() != 'epeugeot' || !$eqLogic->hasRight('r')) {
+  if (!is_object($eqLogic) || $eqLogic->getEqType_name() != 'epeugeot' || $eqLogic->isWidget() || $eqLogic->isService() || !$eqLogic->hasRight('r')) {
     throw new Exception(__('Véhicule introuvable', __FILE__));
   }
   $id = $eqLogic->getId();
