@@ -122,6 +122,7 @@ Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en 
 | Démarrer / Arrêter la charge | L'arrêt passe en charge différée : elle reprendra à l'heure programmée. |
 | Programmer la charge | Heure de la charge différée, dans le message : `22:30`. |
 | Régler la limite de charge | Jeedom arrête la charge au niveau choisi. 100 % : sans limite. |
+| Arrêter la charge en fin d'heures creuses / Annuler | Voir ci-dessous. |
 | Charge limitée / complète (véhicule) | Limite gérée par le véhicule lui-même, si le modèle la propose. |
 | Démarrer / Arrêter la climatisation | Véhicule à l'arrêt, verrouillé, batterie suffisante (environ 20 %) ou en charge. |
 | Verrouiller / Déverrouiller, feux, klaxon | Demandent Connect Plus ou Remote Control. Déverrouillage et klaxon demandent confirmation. |
@@ -129,6 +130,16 @@ Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en 
 L'info **Dernière commande** suit chaque ordre : envoyée, réveil du véhicule, réussie, ou la raison de l'échec. La réponse peut prendre deux minutes.
 
 La limite de charge dépend des lectures : la charge peut dépasser le niveau choisi de quelques pour cent. Jeedom et le démon doivent rester allumés.
+
+### Arrêter la charge à la fin des heures creuses
+
+Cochez l'option sur la tuile : elle affiche la date et l'heure de l'arrêt. Il faut avoir saisi vos heures creuses dans la configuration et activé les commandes à distance.
+
+- L'arrêt a lieu à la fin des heures creuses en cours, ou des prochaines. Avec deux plages par jour, c'est la première qui se termine.
+- L'option sert **une seule fois**, puis se décoche. Pour l'avoir chaque soir, appelez **Arrêter la charge en fin d'heures creuses** dans un scénario.
+- Si le véhicule ne répond pas, l'ordre est répété pendant 15 minutes. L'info **Dernière commande** indique le résultat.
+- L'arrêt passe en charge différée : si le véhicule reste branché, il reprendra à l'heure de charge différée réglée dans le véhicule.
+- Si vous changez vos heures creuses, décochez puis recochez l'option.
 
 L'info **Position** a le format `latitude,longitude`, utilisable par les plugins de géolocalisation.
 

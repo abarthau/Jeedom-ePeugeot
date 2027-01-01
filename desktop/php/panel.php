@@ -50,7 +50,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epCol:hover { background: rgba(128, 128, 128, .12); }
   #ep_panel .epBarV { width: 60%; max-width: 24px; }
   #ep_panel .epBarV.epTop { border-radius: 4px 4px 0 0; }
-  #ep_panel .epCol span { font-size: 11px; line-height: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #ep_panel .epCol span { font-size: 11px; line-height: 13px; text-align: center; font-variant-numeric: tabular-nums; }
   #ep_panel .epAxis { display: flex; font-size: 11px; opacity: .75; }
   #ep_panel .epAxis span { flex: 1; text-align: center; }
   #ep_panel .epKey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; }

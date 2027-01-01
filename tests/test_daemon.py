@@ -221,6 +221,36 @@ class DaemonTest(unittest.TestCase):
         self.assertEqual(len(self.broker.commands), 1)  # un seul ordre malgré deux lectures
         self.assertEqual(self.broker.commands[0][1]['req_parameters']['type'], 'delayed')
 
+    def test_offpeak_stop(self):
+        self.login()
+        vehicle = self.daemon.vehicles[VIN]
+        done = lambda: [m['stop_at'] for m in self.api.messages if m['type'] == 'offpeak_done']
+        vehicle.stop_at = time.time() + 60
+        self.daemon.offpeak_stop(vehicle)
+        self.assertEqual(self.broker.commands, [])    # pas encore l'heure
+        vehicle.stop_at = at = int(time.time()) - 1
+        for _ in range(3):
+            self.daemon.offpeak_stop(vehicle)
+        self.assertTrue(wait(lambda: self.broker.commands))
+        time.sleep(0.2)
+        self.assertEqual(len(self.broker.commands), 1)
+        self.assertEqual((self.broker.commands[0][1]['req_parameters']['type'], done()), ('delayed', []))
+        vehicle.stop_next = 0
+        self.daemon.offpeak_stop(vehicle)             # la charge continue : nouvel essai
+        self.assertTrue(wait(lambda: len(self.broker.commands) == 2))
+        vehicle.values['charging'] = 0
+        self.daemon.offpeak_stop(vehicle)
+        self.assertEqual((done(), vehicle.stop_at), ([at], 0))
+        # Charge relancée exprès juste après : elle n'est pas arrêtée
+        vehicle.stop_at = at = int(time.time()) - 2
+        self.command('charge_start')
+        self.assertEqual((done()[-1], vehicle.stop_at), (at, 0))
+        # Aucune charge, ou démon relancé trop tard : la demande est oubliée sans ordre
+        count = len(self.broker.commands)
+        vehicle.stop_at = at = int(time.time()) - 1000
+        self.daemon.offpeak_stop(vehicle)
+        self.assertEqual((done()[-1], vehicle.stop_at, len(self.broker.commands)), (at, 0, count))
+
     def test_tokens(self):
         self.login()
         session = self.daemon.api.session

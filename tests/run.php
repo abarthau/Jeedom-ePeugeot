@@ -40,7 +40,7 @@ $names = array_diff(array_unique(array_merge($found[1], $more[1])), array('belt'
 check('infos du démon connues de Jeedom : ' . implode(' ', array_diff($names, array_keys(epeugeot::infoDefinitions()))),
   count($names) > 40 && count(array_diff($names, array_keys(epeugeot::infoDefinitions()))) == 0);
 $missing = array_filter(array_keys(epeugeot::actionDefinitions()), function ($_name) use ($daemon) {
-  return $_name != 'charge_limit_set' && strpos($daemon, "'" . $_name . "'") === false;
+  return !in_array($_name, array('charge_limit_set', 'offpeak_stop_on', 'offpeak_stop_off')) && strpos($daemon, "'" . $_name . "'") === false;
 });
 check('actions connues du démon ' . implode(' ', $missing), count($missing) == 0);
 
@@ -49,7 +49,7 @@ $limit = $car->getCmd('action', 'charge_limit_set');
 $limit->execute(array('slider' => 80));
 check('limite enregistrée', $car->getCmd('info', 'charge_limit')->execCmd() == 80);
 $config = epeugeot::daemonConfig();
-check('limite transmise au démon', $config['vehicles'] == array(array('vin' => 'VINTEST0000001234', 'id' => 'api1', 'charge_limit' => 80, 'trips_since' => null)));
+check('limite transmise au démon', $config['vehicles'] == array(array('vin' => 'VINTEST0000001234', 'id' => 'api1', 'charge_limit' => 80, 'stop_at' => 0, 'trips_since' => null)));
 check('session absente', $config['session'] === null);
 epeugeot::handleMessage(array('type' => 'session', 'session' => array('access_token' => 'é')));
 $config = epeugeot::daemonConfig();
@@ -127,6 +127,7 @@ try {
 } catch (Exception $e) {
   check('démon arrêté signalé', strpos($e->getMessage(), 'démon') !== false);
 }
+require __DIR__ . '/offpeak.php';
 require __DIR__ . '/attribution.php';
 require __DIR__ . '/ajax.php';
 

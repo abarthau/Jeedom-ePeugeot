@@ -42,6 +42,8 @@ WAKE_LIMIT = (6, 1200)   # 6 réveils par 20 minutes : au-delà, Peugeot refuse
 EVC_POLL = 3600          # recharges du portail EVC-net ; garde aussi sa session ouverte
 EVC_RUNNING = 600        # pendant une recharge en cours
 TRIP_HISTORY = 365       # jours de trajets demandés la première fois
+STOP_WINDOW = 900        # durée pendant laquelle l'arrêt en fin d'heures creuses est tenté
+STOP_RETRY = 300         # nouvel essai si la charge continue
 LIMIT_RETRY = 900        # nouvel essai d'arrêt de charge si la limite reste dépassée
 
 
@@ -87,6 +89,10 @@ class Vehicle:
         self.trips_since = None
         self.last_wake = 0
         self.limit_sent = 0
+        self.stop_at = 0          # arrêt demandé en fin d'heures creuses
+        self.stop_read = 0
+        self.stop_sent = False
+        self.stop_next = 0
 
     @property
     def active(self):
@@ -147,6 +153,7 @@ class Daemon:
                 vehicle = self.vehicles.get(item['vin']) or Vehicle(item['vin'])
                 vehicle.id = item['id']
                 vehicle.charge_limit = int(item.get('charge_limit') or 100)
+                vehicle.stop_at = int(item.get('stop_at') or 0)
                 vehicle.trips_since = vehicle.trips_since or item.get('trips_since')
                 vehicle.next_poll = 0
                 vehicles[vehicle.vin] = vehicle
@@ -198,6 +205,8 @@ class Daemon:
         self.remote.expire()
         if self.api.remote_enabled and self.vehicles:
             self.keep_remote(now)
+        for vehicle in list(self.vehicles.values()):
+            self.offpeak_stop(vehicle)
 
     def keep_remote(self, now):
         if now >= self.next_keepalive:
@@ -367,6 +376,38 @@ class Daemon:
         except PsaError as e:
             LOG.warning('Arrêt de charge à la limite impossible : %s', e)
 
+    def offpeak_stop(self, vehicle):
+        """Arrête la charge à la fin des heures creuses, si c'est demandé, puis oublie la demande."""
+        now = time.time()
+        if not vehicle.stop_at or now < vehicle.stop_at:
+            return
+        if vehicle.stop_read != vehicle.stop_at:
+            vehicle.stop_read, vehicle.stop_sent, vehicle.stop_next = vehicle.stop_at, False, 0
+            if now < vehicle.stop_at + STOP_WINDOW:
+                self.poll(vehicle)  # la dernière lecture peut dater de plusieurs minutes
+        charging = vehicle.values.get('charging')
+        if now >= vehicle.stop_at + STOP_WINDOW:
+            if charging:
+                self.send_values(vehicle, {'command_status': "Arrêt en fin d'heures creuses : la charge continue"})
+                LOG.warning("Fin des heures creuses : la charge n'a pas pu être arrêtée")
+            self.offpeak_done(vehicle)
+        elif not charging:
+            if vehicle.stop_sent:
+                self.offpeak_done(vehicle)
+        elif now >= vehicle.stop_next:
+            LOG.info('Fin des heures creuses : arrêt de la charge')
+            try:
+                self.command(vehicle, 'charge_stop')
+                vehicle.stop_sent, vehicle.stop_next = True, now + STOP_RETRY
+            except PsaError as e:
+                vehicle.stop_next = now + 60
+                LOG.warning("Arrêt en fin d'heures creuses : %s", e)
+                self.send_values(vehicle, {'command_status': f"Arrêt en fin d'heures creuses : {e}"})
+
+    def offpeak_done(self, vehicle):
+        if self.jeedom.post({'type': 'offpeak_done', 'vin': vehicle.vin, 'stop_at': vehicle.stop_at}) is not None:
+            vehicle.stop_at = 0
+
     # -- temps réel ------------------------------------------------------------
 
     def vehicle_event(self, vin, event):
@@ -465,6 +506,8 @@ class Daemon:
         else:
             raise PsaError(f'Commande inconnue : {name}')
         self.remote.send(vehicle.vin, *request)
+        if name == 'charge_start' and vehicle.stop_at and time.time() >= vehicle.stop_at:
+            self.offpeak_done(vehicle)  # charge relancée exprès après les heures creuses
 
     # -- demandes de Jeedom --------------------------------------------------------
 

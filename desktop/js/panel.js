@@ -309,7 +309,7 @@
   }
 
   /** Colonnes par mois. Le total est au-dessus de chaque colonne ; le détail exact est au survol et dans le tableau. */
-  function chart(_id, _series, _digits) {
+  function chart(_id, _series, _digits, _unit) {
     var plot = byId(_id)
     var axis = plot.nextElementSibling
     plot.textContent = axis.textContent = ''
@@ -321,12 +321,12 @@
     months.forEach(function (month, index) {
       var column = plot.appendChild(element('div', null, 'epCol'))
       var name = monthName(month.month)
-      column.title = [name].concat(_series.map(function (serie) { return serie.name + ' ' + number(month[serie.key], _digits) })).join('\n')
+      column.title = [name].concat(_series.map(function (serie) { return serie.name + ' ' + number(month[serie.key], _digits) + ' ' + _unit })).join('\n')
       // Arrondi, et sans espace des milliers : douze valeurs doivent tenir côte à côte
-      if (totals[index] > 0) column.appendChild(element('span', number(totals[index], _digits > 0 && totals[index] < 10 ? 1 : 0).replace(/\s/g, '')))
+      if (totals[index] > 0) column.appendChild(element('span', number(totals[index], _digits > 0 && totals[index] < 10 ? 1 : 0).replace(/\s/g, '') + ' ' + _unit))
       _series.filter(function (serie) { return month[serie.key] > 0 }).reverse().forEach(function (serie, position) {
         var bar = column.appendChild(element('div', null, 'epBarV' + (position == 0 ? ' epTop' : '')))
-        bar.style.height = Math.max(1, month[serie.key] / max * 85) + '%'
+        bar.style.height = Math.max(1, month[serie.key] / max * 80) + '%'
         bar.style.background = 'var(' + serie.color + ')'
       })
       axis.appendChild(element('span', new Date(month.month + '-15').toLocaleDateString('fr-FR', { month: 'narrow' })))
@@ -334,8 +334,8 @@
   }
 
   function displayMonths() {
-    chart('distance', [{ key: 'distance', name: '', color: '--ep-1' }], 0)
-    chart('cost', [{ key: 'home', name: '{{Domicile}}', color: '--ep-1' }, { key: 'away', name: '{{Extérieur}}', color: '--ep-2' }], 2)
+    chart('distance', [{ key: 'distance', name: '', color: '--ep-1' }], 0, 'km')
+    chart('cost', [{ key: 'home', name: '{{Domicile}}', color: '--ep-1' }, { key: 'away', name: '{{Extérieur}}', color: '--ep-2' }], 2, '€')
     var years = {}
     data.months.forEach(function (month) {
       var year = years[month.month.substring(0, 4)] = years[month.month.substring(0, 4)] || {}

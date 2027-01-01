@@ -1,8 +1,9 @@
 # Changelog
 
-## 1.2.2
+## 1.3.0
 
-- Panneau : valeur affichée au-dessus de chaque barre des graphiques.
+- Tuile : option pour arrêter la charge à la fin des prochaines heures creuses, aussi disponible en commandes pour les scénarios.
+- Panneau : valeur et unité affichées au-dessus de chaque barre des graphiques.
 
 ## 1.2.1
 

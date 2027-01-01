@@ -167,6 +167,7 @@ class epeugeot extends eqLogic {
           'vin' => $eqLogic->getLogicalId(),
           'id' => $eqLogic->getConfiguration('apiId'),
           'charge_limit' => $eqLogic->chargeLimit(),
+          'stop_at' => $eqLogic->offpeakStopAt(),
           'trips_since' => epeugeotHistory::lastTrip($eqLogic->getId()),
         );
       }
@@ -318,6 +319,13 @@ class epeugeot extends eqLogic {
       case 'auth':
         self::handleAuth($_message);
         return array();
+      case 'offpeak_done':
+        $eqLogic = eqLogic::byLogicalId($_message['vin'], __CLASS__);
+        // Une nouvelle demande faite entre-temps est conservée
+        if (is_object($eqLogic) && intval($eqLogic->getConfiguration('offpeakStopAt')) == $_message['stop_at']) {
+          $eqLogic->saveOffpeakStop(0);
+        }
+        return array();
       case 'update':
         $eqLogic = eqLogic::byLogicalId($_message['vin'], __CLASS__);
         if (is_object($eqLogic)) {
@@ -409,6 +417,34 @@ class epeugeot extends eqLogic {
     return ($limit >= 20 && $limit <= 100) ? $limit : 100;
   }
 
+  /** Heure d'arrêt de la charge demandée, ou 0. Une heure passée depuis longtemps (démon arrêté) ne compte plus. */
+  public function offpeakStopAt() {
+    $at = intval($this->getConfiguration('offpeakStopAt', 0));
+    return $at > time() - 900 ? $at : 0;
+  }
+
+  /** Demande l'arrêt de la charge à la fin des heures creuses en cours ou à venir, une seule fois. */
+  public function offpeakStop($_on) {
+    $at = 0;
+    if ($_on) {
+      $at = epeugeotHistory::nextOffPeakEnd(time());
+      if ($at === null) {
+        throw new Exception(__('Renseignez d\'abord vos heures creuses dans la configuration du plugin', __FILE__));
+      }
+      $remote = $this->getCmd('info', 'remote_state');
+      if (is_object($remote) && $remote->execCmd() !== '' && $remote->execCmd() == 0) {
+        throw new Exception(__('Commandes à distance non activées : voir la configuration du plugin', __FILE__));
+      }
+    }
+    $this->saveOffpeakStop($at);
+  }
+
+  public function saveOffpeakStop($_at) {
+    $this->setConfiguration('offpeakStopAt', $_at);
+    $this->save(); // le démon relit alors sa configuration
+    $this->storeValues(array('offpeak_stop' => $_at > 0 ? 1 : 0, 'offpeak_stop_at' => $_at > 0 ? date('d/m H:i', $_at) : ''));
+  }
+
   /** Capacité utile en kWh : celle saisie, sinon celle annoncée par Peugeot, ou 0. */
   public function batteryCapacity() {
     $capacity = epeugeotHistory::number($this->getConfiguration('batteryCapacity'));
@@ -461,6 +497,8 @@ class epeugeot extends eqLogic {
       'charge_start_time' => array('Heure de charge différée', 'string', array()),
       'charge_limit' => array('Limite de charge', 'numeric', array('unite' => '%', 'min' => 50, 'max' => 100)),
       'charging_type' => array('Limite de charge du véhicule', 'string', $hidden),
+      'offpeak_stop' => array('Arrêt en fin d\'heures creuses', 'binary', array()),
+      'offpeak_stop_at' => array('Arrêt en fin d\'heures creuses : heure', 'string', array()),
       'battery_energy' => array('Énergie dans la batterie', 'numeric', array('unite' => 'kWh')),
       'battery_capacity' => array('Capacité de la batterie', 'numeric', array('unite' => 'kWh') + $hidden),
       'battery_soh' => array('Santé de la batterie', 'numeric', array('unite' => '%', 'history' => 1)),
@@ -534,6 +572,8 @@ class epeugeot extends eqLogic {
       'charge_stop' => array('Arrêter la charge', 'other', array()),
       'charge_start_time_set' => array('Programmer la charge', 'message', array('visible' => 0)),
       'charge_limit_set' => array('Régler la limite de charge', 'slider', array('min' => 50, 'max' => 100, 'step' => 5, 'value' => 'charge_limit')),
+      'offpeak_stop_on' => array('Arrêter la charge en fin d\'heures creuses', 'other', array()),
+      'offpeak_stop_off' => array('Annuler l\'arrêt en fin d\'heures creuses', 'other', array()),
       'charge_daily' => array('Charge limitée (véhicule)', 'other', array('visible' => 0)),
       'charge_trip' => array('Charge complète (véhicule)', 'other', array('visible' => 0)),
       'precond_start' => array('Démarrer la climatisation', 'other', array()),
@@ -588,7 +628,8 @@ class epeugeot extends eqLogic {
     return array(
       'Batterie' => array('battery_level', 'autonomy', 'battery_energy', 'battery_capacity', 'battery_soh', 'battery_resistance', 'battery_12v'),
       'Charge' => array('plugged', 'charging', 'charge_start', 'charge_stop', 'charging_status', 'charging_mode', 'charging_rate', 'charging_remaining', 'charging_end',
-        'charge_start_time', 'charge_start_time_set', 'charge_limit', 'charge_limit_set', 'charging_type', 'charge_daily', 'charge_trip',
+        'charge_start_time', 'charge_start_time_set', 'charge_limit', 'charge_limit_set',
+        'offpeak_stop', 'offpeak_stop_at', 'offpeak_stop_on', 'offpeak_stop_off', 'charging_type', 'charge_daily', 'charge_trip',
         'last_charge_energy', 'last_charge_cost', 'month_cost',
         'month_home_energy', 'month_home_cost', 'year_cost', 'year_home_energy', 'year_home_cost'),
       'Climatisation' => array('precond', 'precond_start', 'precond_stop', 'precond_status', 'precond_programs', 'outside_temp'),
@@ -761,6 +802,7 @@ class epeugeot extends eqLogic {
       'actions' => array(),
       'picture' => ($this->getConfiguration('hidePicture', 0) != 1 && is_string($picture) && strpos($picture, 'https://') === 0) ? $picture : '',
     );
+    $data['offpeak'] = epeugeotHistory::nextOffPeakEnd(time()) !== null;
     foreach ($this->getCmd() as $cmd) {
       if ($cmd->getType() == 'info') {
         $data['infos'][$cmd->getLogicalId()] = array('id' => $cmd->getId(), 'value' => $cmd->execCmd());
@@ -795,6 +837,10 @@ class epeugeotCmd extends cmd {
       $limit = isset($_options['slider']) ? intval($_options['slider']) : 100;
       $eqLogic->setConfiguration('chargeLimit', max(50, min(100, $limit)));
       $eqLogic->save();
+      return;
+    }
+    if ($logicalId == 'offpeak_stop_on' || $logicalId == 'offpeak_stop_off') {
+      $eqLogic->offpeakStop($logicalId == 'offpeak_stop_on');
       return;
     }
     epeugeot::request(array(

@@ -189,6 +189,29 @@ class epeugeotHistory {
     return $ranges;
   }
 
+  /** Prochaine fin d'heures creuses à la maison, ou null si elles ne sont pas renseignées. */
+  public static function nextOffPeakEnd($_now) {
+    $tariff = self::tariffs()['home'];
+    $ranges = isset($tariff['hours']) ? self::offPeakRanges($tariff['hours']) : null;
+    $next = null;
+    foreach ($ranges ? $ranges : array() as $range) {
+      $end = $range[1] % 1440;
+      foreach ($ranges as $other) {
+        // Plage prolongée par une autre, par exemple 22:00-24:00 puis 00:00-06:00
+        if ($other[0] <= $other[1] ? ($end >= $other[0] && $end < $other[1]) : ($end >= $other[0] || $end < $other[1])) {
+          continue 2;
+        }
+      }
+      for ($day = 0; $day <= 1; $day++) {
+        $ts = mktime(intdiv($end, 60), $end % 60, 0, date('n', $_now), date('j', $_now) + $day, date('Y', $_now));
+        if ($ts > $_now && ($next === null || $ts < $next)) {
+          $next = $ts;
+        }
+      }
+    }
+    return $next;
+  }
+
   /** Part (0 à 1) de la période en heures creuses. La charge est supposée régulière. */
   public static function offPeakShare($_start, $_end, $_hours) {
     $ranges = self::offPeakRanges($_hours);
