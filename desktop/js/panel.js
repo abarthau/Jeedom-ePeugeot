@@ -308,7 +308,7 @@
     return new Date(_month + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
   }
 
-  /** Colonnes par mois. Une seule étiquette, sur le mois le plus haut ; le reste est au survol et dans le tableau. */
+  /** Colonnes par mois. Le total est au-dessus de chaque colonne ; le détail exact est au survol et dans le tableau. */
   function chart(_id, _series, _digits) {
     var plot = byId(_id)
     var axis = plot.nextElementSibling
@@ -322,7 +322,8 @@
       var column = plot.appendChild(element('div', null, 'epCol'))
       var name = monthName(month.month)
       column.title = [name].concat(_series.map(function (serie) { return serie.name + ' ' + number(month[serie.key], _digits) })).join('\n')
-      if (max > 0 && totals[index] == max && totals.indexOf(max) == index) column.appendChild(element('span', number(max, _digits)))
+      // Arrondi, et sans espace des milliers : douze valeurs doivent tenir côte à côte
+      if (totals[index] > 0) column.appendChild(element('span', number(totals[index], _digits > 0 && totals[index] < 10 ? 1 : 0).replace(/\s/g, '')))
       _series.filter(function (serie) { return month[serie.key] > 0 }).reverse().forEach(function (serie, position) {
         var bar = column.appendChild(element('div', null, 'epBarV' + (position == 0 ? ' epTop' : '')))
         bar.style.height = Math.max(1, month[serie.key] / max * 85) + '%'
