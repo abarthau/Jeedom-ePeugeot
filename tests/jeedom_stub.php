@@ -51,6 +51,26 @@ function epeugeotTestDb() {
   DB::$pdo = new PDO('sqlite::memory:');
   DB::$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 }
+/** Éteint par défaut : les tests écrivent souvent droit dans la base. extras.php l'allume pour le vérifier. */
+class cache {
+  public static $on = false;
+  public static $data = array();
+  private $value;
+  public static function set($_key, $_value, $_lifetime = 0) {
+    if (self::$on) {
+      self::$data[$_key] = $_value;
+    }
+  }
+  public static function byKey($_key) {
+    $cache = new cache();
+    $cache->value = isset(self::$data[$_key]) ? self::$data[$_key] : null;
+    return $cache;
+  }
+  public function getValue($_default = '') {
+    return $this->value === null ? $_default : $this->value;
+  }
+}
+
 class log {
   public static $lines = array();
   public static function add($_plugin, $_level, $_message, $_logicalId = '') {

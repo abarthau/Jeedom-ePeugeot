@@ -43,6 +43,9 @@ try {
       'imported' => epeugeotHistory::imported($id),
       'odometer' => epeugeotHistory::odometer($id),
       'services' => $tariffs,
+      'health' => epeugeotHistory::health($id),
+      'fuel' => epeugeotHistory::fuel() !== null,
+      'hours' => isset(epeugeotHistory::tariffs()['home']['hours'], epeugeotHistory::tariffs()['home']['offpeak']),
     ));
   }
 

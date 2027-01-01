@@ -443,6 +443,7 @@
         var per100 = rate(chosen, 0)
         var measured = sum(chosen, 'measured')
         var used = sum(chosen, 'used')
+        var compared = chosen.filter(function(_month) { return _month.saving !== null }) // null : pas de comparaison réglée
         var guessed = sum(chosen, 'guess') > 0 ? '≈ ' : ''
         var far = sum(chosen, 'guess_km') > Math.max(1, distance / 100) ? '≈ ' : ''
         box = body.querySelector('.epwFigures')
@@ -452,9 +453,10 @@
           ['k_rate', '{{Coût aux 100 km}}', per100 === null ? '–' : (guessed || far) + euros(per100)],
           ['k_distance', '{{Distance}}', far + figures(distance, 0) + ' km'],
           ['k_energy', '{{Énergie rechargée}}', (sum(chosen, 'guess_kwh') > 0 ? '≈ ' : '') + figures(sum(chosen, 'home_kwh') + sum(chosen, 'away_kwh'), 0) + ' kWh'],
-          ['k_used', '{{Conso. aux 100 km}}', measured > 0 && used > 0 ? figures(used / measured * 100, 1) + ' kWh' : '–']
+          ['k_used', '{{Conso. aux 100 km}}', measured > 0 && used > 0 ? figures(used / measured * 100, 1) + ' kWh' : '–'],
+          ['k_saving', '{{Économies}}', compared.length ? figures(sum(compared, 'saving'), 0) + ' €' : null]
         ].forEach(function(_figure) {
-          if (!shown(_figure[0])) return
+          if (!shown(_figure[0]) || _figure[2] === null) return
           var figure = box.appendChild(document.createElement('div'))
           figure.className = 'epwSmall'
           figure.textContent = _figure[1]

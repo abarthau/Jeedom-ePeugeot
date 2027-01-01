@@ -56,6 +56,10 @@ class epeugeotHistory {
     self::query('CREATE TABLE IF NOT EXISTS `epeugeot_point` (
       `eqLogic_id` INT NOT NULL, `ts` INT NOT NULL, `lat` DOUBLE NOT NULL, `lon` DOUBLE NOT NULL,
       PRIMARY KEY (`eqLogic_id`, `ts`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    // Température moyenne et santé de la batterie, jour par jour
+    self::query('CREATE TABLE IF NOT EXISTS `epeugeot_day` (
+      `eqLogic_id` INT NOT NULL, `day` VARCHAR(10) NOT NULL, `temp` DOUBLE NULL, `temp_count` INT NOT NULL DEFAULT 0, `soh` DOUBLE NULL,
+      PRIMARY KEY (`eqLogic_id`, `day`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     self::query('CREATE TABLE IF NOT EXISTS `epeugeot_month` (
       `eqLogic_id` INT NOT NULL, `month` VARCHAR(7) NOT NULL, `distance` DOUBLE NULL, `rate` DOUBLE NULL,
       `home_kwh` DOUBLE NULL, `home` DOUBLE NULL, `away_kwh` DOUBLE NULL, `away` DOUBLE NULL,
@@ -63,13 +67,74 @@ class epeugeotHistory {
   }
 
   public static function dropTables() {
-    foreach (array('trip', 'charge', 'point', 'month', 'meter', 'odometer') as $name) {
+    foreach (array('trip', 'charge', 'point', 'month', 'meter', 'odometer', 'day') as $name) {
       self::query('DROP TABLE IF EXISTS `epeugeot_' . $name . '`');
     }
   }
 
   private static function query($_sql, $_params = array()) {
-    return DB::Prepare($_sql, $_params, DB::FETCH_TYPE_ALL);
+    $result = DB::Prepare($_sql, $_params, DB::FETCH_TYPE_ALL);
+    // Toute écriture passe par ici : le bilan gardé en mémoire ne peut pas rester en retard. Positions et compteur de la prise n'y entrent pas
+    if (preg_match('/^\s*(REPLACE|UPDATE|DELETE|DROP|ALTER)\b/i', $_sql) && !preg_match('/`epeugeot_(point|meter)`/', $_sql)) {
+      self::renew();
+    }
+    return $result;
+  }
+
+  /* ------------------------------ Bilan en mémoire ----------------------------- */
+
+  /** Change le numéro de version des données : les bilans calculés avant ne servent plus. */
+  private static function renew() {
+    $version = uniqid('', true);
+    try {
+      cache::set('epeugeot::version', $version);
+    } catch (Throwable $e) {
+      // Sans cache, le bilan est simplement recalculé à chaque fois
+    }
+    return $version;
+  }
+
+  /** Tout ce dont dépend un bilan en dehors des tables : un seul changement, et il est recalculé. */
+  private static function fingerprint($_id) {
+    $version = cache::byKey('epeugeot::version')->getValue('');
+    $parts = array($version == '' ? self::renew() : $version, date('Y-m-d'));
+    foreach (array('tariffs', 'fuel', 'chargeLoss', 'publicService', 'evcSynced', 'evcVehicle', 'meterSince' . $_id) as $key) {
+      $parts[] = config::byKey($key, self::PLUGIN, '');
+    }
+    $eqLogic = eqLogic::byId($_id);
+    if (is_object($eqLogic)) {
+      $cmd = $eqLogic->getCmd('info', 'mileage');
+      $parts[] = is_object($cmd) ? $cmd->execCmd() : '';
+      $parts[] = $eqLogic->batteryCapacity();
+    }
+    return md5(json_encode($parts));
+  }
+
+  /**
+   * Bilan mensuel, du plus ancien au plus récent : depuis les premières données, et au moins douze mois.
+   * Le résultat est gardé une journée au plus. Les données restent dans les tables : ce n'est qu'une copie du calcul.
+   */
+  public static function months($_id) {
+    $key = 'epeugeot::months::' . $_id;
+    try {
+      // Empreinte prise avant le calcul : une écriture faite pendant celui-ci le rend aussitôt périmé
+      $print = self::fingerprint($_id);
+      $saved = @unserialize((string) cache::byKey($key)->getValue(''), array('allowed_classes' => array('stdClass')));
+      if (is_array($saved) && isset($saved['print'], $saved['months']) && $saved['print'] === $print) {
+        return $saved['months'];
+      }
+    } catch (Throwable $e) {
+      $print = null;
+    }
+    $months = self::computeMonths($_id);
+    if ($print !== null) {
+      try {
+        cache::set($key, serialize(array('print' => $print, 'months' => $months)), 86400);
+      } catch (Throwable $e) {
+        // Le cache ne sert qu'à aller plus vite
+      }
+    }
+    return $months;
   }
 
   private static function one($_sql, $_params = array()) {
@@ -94,7 +159,7 @@ class epeugeotHistory {
   }
 
   public static function removeVehicle($_id) {
-    foreach (array('trip', 'charge', 'point', 'month', 'meter', 'odometer') as $name) {
+    foreach (array('trip', 'charge', 'point', 'month', 'meter', 'odometer', 'day') as $name) {
       self::query('DELETE FROM `epeugeot_' . $name . '` WHERE `eqLogic_id` = :id', array('id' => $_id));
     }
   }
@@ -147,6 +212,11 @@ class epeugeotHistory {
    */
   public static function tariffPeriods() {
     $saved = config::byKey('tariffs', self::PLUGIN, '');
+    static $read = array(null, null);
+    if ($read[0] !== null && $read[0] === $saved) {
+      return $read[1]; // appelée pour chaque recharge : le texte n'est relu que s'il a changé
+    }
+    $read[0] = $saved;
     $saved = is_string($saved) ? json_decode($saved, true) : $saved;
     if (!is_array($saved)) {
       $saved = array();
@@ -156,6 +226,7 @@ class epeugeotHistory {
     foreach ($periods as $index => $period) {
       $periods[$index]['tariffs'] = array_column($period['tariffs'], null, 'id');
     }
+    $read[1] = $periods;
     return $periods;
   }
 
@@ -417,6 +488,132 @@ class epeugeotHistory {
     return $count;
   }
 
+  /* ---------------------- Comparaison avec une autre voiture --------------------- */
+
+  /** Consommation et prix du carburant choisis : array('rate' => L/100 km, 'prices' => [{from, price}]), ou null. */
+  public static function fuel() {
+    $saved = config::byKey('fuel', self::PLUGIN, '');
+    $saved = is_string($saved) ? json_decode($saved, true) : $saved;
+    return (is_array($saved) && !empty($saved['rate']) && !empty($saved['prices'])) ? $saved : null;
+  }
+
+  /** $_prices : [{from : « 2026-01-15 » ou vide, price}]. Chaque prix vaut jusqu'au suivant, le premier aussi pour tout ce qui précède. */
+  public static function saveFuel($_rate, $_prices) {
+    if (trim((string) $_rate) === '') {
+      config::save('fuel', '', self::PLUGIN);
+      return;
+    }
+    $rate = self::number($_rate);
+    if ($rate === null || $rate <= 0 || $rate > 50) {
+      throw new Exception(__('Consommation incorrecte : indiquez des litres aux 100 km, par exemple 6,5', __FILE__));
+    }
+    $prices = array();
+    foreach ($_prices as $line) {
+      $from = isset($line['from']) ? (string) $line['from'] : '';
+      $price = self::number(isset($line['price']) ? $line['price'] : '');
+      if ($price === null || $price <= 0 || $price > 10) {
+        throw new Exception(__('Prix du litre incorrect', __FILE__));
+      }
+      if ($from !== '' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $from, $m) || !checkdate($m[2], $m[3], $m[1]))) {
+        throw new Exception(__('Date de début incorrecte', __FILE__));
+      }
+      if (isset($prices[$from])) {
+        throw new Exception(__('Deux prix ont la même date de début', __FILE__));
+      }
+      $prices[$from] = array('from' => $from, 'price' => $price);
+    }
+    if (count($prices) == 0) {
+      throw new Exception(__('Indiquez au moins un prix du litre', __FILE__));
+    }
+    ksort($prices, SORT_STRING);
+    $prices = array_values($prices);
+    $prices[0]['from'] = '';
+    config::save('fuel', json_encode(array('rate' => $rate, 'prices' => $prices)), self::PLUGIN);
+  }
+
+  /** Prix moyen du litre pendant un mois, même si le prix a changé en cours de mois. */
+  private static function fuelPrice($_prices, $_month) {
+    $start = strtotime($_month . '-01');
+    $end = max($start + 1, min(strtotime('+1 month', $start), time())); // le mois en cours s'arrête à maintenant
+    $total = 0;
+    foreach ($_prices as $index => $price) {
+      $from = $price['from'] === '' ? 0 : strtotime($price['from']);
+      $to = isset($_prices[$index + 1]) ? strtotime($_prices[$index + 1]['from']) : $end;
+      $total += $price['price'] * max(0, min($end, $to) - max($start, $from));
+    }
+    return $total / ($end - $start);
+  }
+
+  /* ---------------------- Température et santé de la batterie --------------------- */
+
+  /** Une lecture de la voiture : température moyenne du jour, et dernière santé connue de la batterie. */
+  private static function recordDay($_id, $_old, $_new, $_now) {
+    if (isset($_old['updated_at'], $_new['updated_at']) && $_old['updated_at'] == $_new['updated_at']) {
+      return; // la voiture n'a rien envoyé de nouveau
+    }
+    $temp = self::get($_new, 'outside_temp');
+    $soh = self::get($_new, 'battery_soh');
+    self::addDay($_id, date('Y-m-d', self::date(isset($_new['updated_at']) ? $_new['updated_at'] : null, $_now)),
+      $temp === null ? array() : array($temp), $soh);
+  }
+
+  /** Complète un jour. Avec $_past, ce qui est déjà connu de ce jour n'est pas changé. */
+  private static function addDay($_id, $_day, $_temps, $_soh, $_past = false) {
+    $temps = array_filter($_temps, function ($_temp) {
+      return $_temp > -50 && $_temp < 60;
+    });
+    $soh = ($_soh !== null && $_soh >= 1 && $_soh <= 110) ? $_soh : null;
+    $row = self::one('SELECT * FROM `epeugeot_day` WHERE `eqLogic_id` = :id AND `day` = :day', array('id' => $_id, 'day' => $_day));
+    $known = $row === null ? array('temp' => null, 'temp_count' => 0, 'soh' => null) : $row;
+    if ($_past) {
+      $temps = $known['temp'] === null ? $temps : array();
+      $soh = $known['soh'] === null ? $soh : null;
+    }
+    if (count($temps) == 0 && ($soh === null || ($known['soh'] !== null && $known['soh'] == $soh))) {
+      return;
+    }
+    $count = $known['temp_count'] + count($temps);
+    self::insert('day', array('eqLogic_id' => $_id, 'day' => $_day,
+      'temp' => $count > 0 ? round(($known['temp'] * $known['temp_count'] + array_sum($temps)) / $count, 3) : null,
+      'temp_count' => $count, 'soh' => $soh === null ? $known['soh'] : $soh));
+  }
+
+  /** Reprend ce que Jeedom a déjà dans l'historique de ces deux commandes, si elles sont historisées. */
+  public static function recoverDays($_eqLogic, $_now = null) {
+    $now = $_now === null ? time() : $_now;
+    foreach (array('outside_temp', 'battery_soh') as $name) {
+      $cmd = $_eqLogic->getCmd('info', $name);
+      if (!is_object($cmd)) {
+        continue;
+      }
+      for ($ts = strtotime('-' . self::METER_MONTHS . ' months', $now); $ts < $now; $ts = $next) {
+        $next = min($now, strtotime('+1 month', $ts));
+        $days = array();
+        foreach ($cmd->getHistory(date('Y-m-d H:i:s', $ts), date('Y-m-d H:i:s', $next)) as $history) {
+          if (is_numeric($history->getValue())) {
+            $days[substr($history->getDatetime(), 0, 10)][] = floatval($history->getValue());
+          }
+        }
+        foreach ($days as $day => $values) {
+          self::addDay($_eqLogic->getId(), $day, $name == 'outside_temp' ? $values : array(), $name == 'outside_temp' ? null : end($values), true);
+        }
+      }
+    }
+  }
+
+  /** Santé de la batterie : dernière valeur de chaque mois, depuis la première connue. */
+  public static function health($_id) {
+    $months = array();
+    foreach (self::query('SELECT `day`, `soh` FROM `epeugeot_day` WHERE `eqLogic_id` = :id AND `soh` IS NOT NULL ORDER BY `day`', array('id' => $_id)) as $row) {
+      $months[substr($row['day'], 0, 7)] = floatval($row['soh']);
+    }
+    $result = array();
+    foreach ($months as $month => $soh) {
+      $result[] = array('month' => $month, 'soh' => $soh);
+    }
+    return $result;
+  }
+
   /* ------------------------ Suivi des valeurs du véhicule ------------------------ */
 
   private static function get($_values, $_name) {
@@ -452,6 +649,7 @@ class epeugeotHistory {
         $result['at_home'] = self::isHome($lat, $lon) ? 1 : 0;
       }
     }
+    self::recordDay($id, $_old, $_new, $now);
     $changed = self::trackMileage($_eqLogic, $_old, $_new, $now);
     $changed = self::trackCharge($_eqLogic, $_old, $all, $_new, $lat, $lon, $now) || $changed;
     return $changed ? array_merge($result, self::totals($id)) : $result;
@@ -1600,8 +1798,7 @@ class epeugeotHistory {
     return $points;
   }
 
-  /** Bilan mensuel, du plus ancien au plus récent : depuis les premières données, et au moins douze mois. */
-  public static function months($_id) {
+  private static function computeMonths($_id) {
     $from = strtotime(date('Y-m-01') . ' -11 months');
     foreach (array('trip', 'charge') as $table) {
       $row = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_' . $table . '` WHERE `eqLogic_id` = :id' . ($table == 'charge' ? ' AND `hidden` = 0' : ''), array('id' => $_id));
@@ -1617,7 +1814,15 @@ class epeugeotHistory {
     $from = max($from, strtotime(date('Y-m-01') . ' -' . (self::MAX_MONTHS - 1) . ' months'));
     $months = array();
     for ($ts = $from; $ts <= time(); $ts = strtotime(date('Y-m-01', $ts) . ' +1 month')) {
-      $months[date('Y-m', $ts)] = array('distance' => 0, 'used' => 0, 'measured' => 0, 'paid' => 0, 'home_kwh' => 0, 'away_kwh' => 0, 'home' => 0, 'away' => 0, 'guess_km' => 0, 'guess_kwh' => 0, 'guess' => 0, 'home_unpriced' => 0, 'away_unpriced' => 0);
+      $months[date('Y-m', $ts)] = array('distance' => 0, 'used' => 0, 'measured' => 0, 'paid' => 0, 'home_kwh' => 0, 'away_kwh' => 0, 'home' => 0, 'away' => 0, 'guess_km' => 0, 'guess_kwh' => 0, 'guess' => 0, 'home_unpriced' => 0, 'away_unpriced' => 0,
+        'low_kwh' => 0, 'high_kwh' => 0, 'shift' => 0, 'temp_sum' => 0, 'temp_days' => 0);
+    }
+    foreach (self::query('SELECT `day`, `temp` FROM `epeugeot_day` WHERE `eqLogic_id` = :id AND `temp` IS NOT NULL', array('id' => $_id)) as $row) {
+      $month = substr($row['day'], 0, 7);
+      if (isset($months[$month])) {
+        $months[$month]['temp_sum'] += $row['temp'];
+        $months[$month]['temp_days']++;
+      }
     }
     foreach (self::trips($_id, $from, 2147483647) as $trip) {
       $month = date('Y-m', $trip['start_ts']);
@@ -1638,6 +1843,14 @@ class epeugeotHistory {
         $months[$month][$place . '_kwh'] += $charge['paid'];
         $months[$month][$place] += $charge['cost'];
         $months[$month][$place . '_unpriced'] += $charge['cost'] === null ? 1 : 0;
+        $tariff = $place == 'home' && $charge['paid'] > 0 ? self::tariffAt('home', $charge['start_ts']) : null;
+        if (isset($tariff['kwh'], $tariff['offpeak'], $tariff['hours'])) {
+          $low = $charge['paid'] * self::offPeakShare($charge['start_ts'], $charge['end_ts'], $tariff['hours']);
+          $months[$month]['low_kwh'] += $low;
+          $months[$month]['high_kwh'] += $charge['paid'] - $low;
+          // Ce qu'aurait fait gagner la même énergie prise en heures creuses
+          $months[$month]['shift'] += ($charge['paid'] - $low) * max(0, $tariff['kwh'] - $tariff['offpeak']);
+        }
       }
     }
     $listed = $months;
@@ -1658,6 +1871,8 @@ class epeugeotHistory {
         $months[$month]['home_unpriced'] += $guess['cost'] === null ? 1 : 0;
       }
     }
+    $fuel = self::fuel();
+    $priced = false;
     $result = array();
     $round = function ($_value) {
       return round($_value, 2);
@@ -1682,7 +1897,11 @@ class epeugeotHistory {
       foreach (array('distance', 'used', 'measured', 'home_kwh', 'home', 'away_kwh', 'away') as $key) {
         $extra[$key] = round($values[$key] - $listed[$month][$key], 2);
       }
-      $result[] = array('month' => $month) + array_map($round, $values) + array('extra' => $extra, 'manual' => (object) $entered, 'auto' => (object) $auto);
+      // Avant le premier coût connu, l'électricité paraîtrait gratuite : pas de comparaison
+      $cost = $values['home'] + $values['away'];
+      $priced = $priced || $cost > 0;
+      $petrol = ($fuel !== null && $priced) ? round($values['distance'] * $fuel['rate'] / 100 * self::fuelPrice($fuel['prices'], $month), 2) : null;
+      $result[] = array('month' => $month) + array_map($round, $values) + array('fuel' => $petrol, 'saving' => $petrol === null ? null : round($petrol - $cost, 2)) + array('extra' => $extra, 'manual' => (object) $entered, 'auto' => (object) $auto);
     }
     return $result;
   }
@@ -1743,7 +1962,7 @@ class epeugeotHistory {
 
   /** Les 12 derniers mois du bilan, pour le widget. */
   public static function report($_id) {
-    $keys = array_flip(array('month', 'distance', 'guess_km', 'used', 'measured', 'home', 'away', 'guess', 'home_kwh', 'away_kwh', 'guess_kwh', 'unpriced'));
+    $keys = array_flip(array('month', 'distance', 'guess_km', 'used', 'measured', 'home', 'away', 'guess', 'home_kwh', 'away_kwh', 'guess_kwh', 'unpriced', 'saving'));
     return array_map(function ($_month) use ($keys) {
       return array_intersect_key($_month, $keys);
     }, array_slice(self::months($_id), -12));

@@ -19,6 +19,8 @@ function epeugeot_update() {
   epeugeot_install();
   // Une seule fois : l'ordre choisi ensuite par l'utilisateur est conservé
   $arrange = config::byKey('commandLayout', 'epeugeot') != 1;
+  // Une seule fois aussi : température et santé de la batterie déjà historisées par Jeedom
+  $recover = config::byKey('daysRecovered', 'epeugeot') != 1;
   foreach (eqLogic::byType('epeugeot') as $eqLogic) {
     $eqLogic->createCommands();
     // Nom d'origine seulement : un nom choisi par l'utilisateur est conservé
@@ -30,8 +32,16 @@ function epeugeot_update() {
     if ($arrange) {
       $eqLogic->arrange();
     }
+    if ($recover && !$eqLogic->isWidget() && !$eqLogic->isService()) {
+      try {
+        epeugeotHistory::recoverDays($eqLogic);
+      } catch (Throwable $e) {
+        log::add('epeugeot', 'warning', 'Historique Jeedom illisible : ' . $e->getMessage());
+      }
+    }
   }
   config::save('commandLayout', 1, 'epeugeot');
+  config::save('daysRecovered', 1, 'epeugeot');
 }
 
 function epeugeot_remove() {

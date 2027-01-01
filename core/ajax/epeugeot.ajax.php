@@ -74,6 +74,13 @@ try {
     case 'removeTariffs':
       ajax::success(epeugeotHistory::removeTariffs(strtotime(init('from') . ' 00:00:00')));
       break;
+    case 'fuel':
+      ajax::success(epeugeotHistory::fuel());
+      break;
+    case 'saveFuel':
+      epeugeotHistory::saveFuel(init('rate'), json_decode(init('prices'), true) ?: array());
+      ajax::success();
+      break;
     case 'testNotify':
       $vehicle = eqLogic::byId(init('id'));
       if (!is_object($vehicle) || $vehicle->getEqType_name() != 'epeugeot') {

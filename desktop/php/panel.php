@@ -69,7 +69,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_trips tr { cursor: pointer; }
   #ep_trips tr.epOn { background: rgba(37, 125, 224, .18); }
   #ep_panel th.epGroup { text-align: center; border-left: 1px solid var(--ep-line); }
-  #ep_panel .epCharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  #ep_panel .epCharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; }
   #ep_panel .epPlot { display: flex; align-items: flex-end; height: 170px; margin-top: 8px; border-bottom: 1px solid var(--ep-line); }
   #ep_panel .epCol { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
   #ep_panel .epCol:hover { background: rgba(128, 128, 128, .12); }
@@ -81,6 +81,11 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epLong .epAxis span { min-width: 0; white-space: nowrap; }
   #ep_panel .epLong .epBarV { width: 76%; }
   #ep_panel .epCharts { margin-bottom: 16px; }
+  #ep_panel .epChartNote { min-height: 18px; margin-top: 2px; font-size: 13px; opacity: .85; }
+  #ep_panel .epBelow { width: 100%; flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; border-top: 1px solid var(--ep-line); }
+  #ep_panel .epBelow .epBarV { border-radius: 0 0 4px 4px; }
+  #ep_soh svg { display: block; width: 100%; height: 170px; margin-top: 8px; overflow: visible; }
+  #ep_soh text { fill: currentColor; font-size: 11px; }
   #ep_panel .epTotal td { font-weight: bold; }
   #ep_panel .epAxis span { flex: 1; text-align: center; }
   #ep_panel .epKey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; }
@@ -151,7 +156,28 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
           <div class="epPlot" id="ep_cost"></div>
           <div class="epAxis"></div>
         </div>
+        <div class="epCard"><span>{{Consommation (kWh/100 km)}}</span>
+          <div class="epChartNote" id="ep_rateNote"></div>
+          <div class="epPlot" id="ep_rate"></div>
+          <div class="epAxis"></div>
+        </div>
+        <div class="epCard" id="ep_savingCard"><span>{{Économies par rapport au carburant (€)}}</span>
+          <div class="epChartNote" id="ep_savingNote"></div>
+          <div class="epPlot" id="ep_saving"></div>
+          <div class="epAxis"></div>
+        </div>
+        <div class="epCard" id="ep_hoursCard"><span>{{Recharges connues à la maison (kWh)}}</span>
+          <span class="epKey" style="background:var(--ep-1);"></span>{{Heures creuses}}<span class="epKey" style="background:var(--ep-1);opacity:.45;"></span>{{Heures pleines}}
+          <div class="epChartNote" id="ep_hoursNote"></div>
+          <div class="epPlot" id="ep_hours"></div>
+          <div class="epAxis"></div>
+        </div>
+        <div class="epCard" id="ep_sohCard"><span>{{Santé de la batterie (%), depuis le premier relevé}}</span>
+          <div class="epChartNote" id="ep_sohNote"></div>
+          <div id="ep_soh"></div>
+        </div>
       </div>
+      <p class="epHelp" id="ep_setup" style="display:none;"></p>
       <?php foreach (array('months' => '{{Mois}}', 'years' => '{{Année}}') as $table => $title) { ?>
         <div class="epWide" <?php echo $table == 'years' ? 'hidden' : ''; ?>>
           <table>

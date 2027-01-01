@@ -138,6 +138,7 @@ require __DIR__ . '/tariffs.php';
 require __DIR__ . '/inspection.php';
 require __DIR__ . '/attribution.php';
 require __DIR__ . '/months.php';
+require __DIR__ . '/extras.php';
 require __DIR__ . '/ajax.php';
 
 echo $failures == 0 ? "\nTous les tests passent\n" : "\n$failures échec(s)\n";

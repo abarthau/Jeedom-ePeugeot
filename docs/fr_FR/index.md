@@ -138,6 +138,15 @@ Les deux derniers apparaissent quand il y a des données sur au moins deux anné
 
 ![Distance et coût par mois](../images/charts.png)
 
+Sous la distance et le coût, le panneau montre aussi :
+
+- **Consommation** : en kWh aux 100 km, avec la température moyenne du mois sous chaque barre, pour voir l'effet du froid. C'est la température mesurée par la voiture. Elle est relevée à partir de la version 1.3.5, ou plus tôt si vous aviez coché **Historiser** sur **Température extérieure** ;
+- **Économies par rapport au carburant** : ce que les mêmes kilomètres auraient coûté avec une autre voiture, moins le coût de vos recharges. Une barre sous la ligne veut dire que l'électricité a coûté plus cher. Les mois d'avant le premier coût de recharge connu ne comptent pas ;
+- **Recharges connues à la maison** : la part en heures creuses et en heures pleines, et ce que vous auriez économisé en chargeant tout en heures creuses. La charge est supposée régulière du début à la fin. Ce graphique apparaît si vos heures creuses sont renseignées ;
+- **Santé de la batterie** : sa courbe depuis le premier relevé, si votre voiture donne cette valeur.
+
+Pour les économies, ouvrez la configuration du plugin, partie **5. Comparer avec une voiture à carburant** : indiquez la consommation de l'autre voiture et le prix du litre. Quand le prix change, cliquez sur **Le prix a changé** et donnez la date : les économies d'avant ne bougent pas.
+
 ### Coût des recharges
 
 | Mention | Signification |
@@ -267,7 +276,7 @@ Le widget **Complet** réunit presque toutes les infos et commandes. Il n'affich
 
 Chaque symbole est accompagné de son nom. Pour un widget plus court, décochez **Mots à côté des symboles** : le nom s'affiche alors en passant la souris, ou en appuyant sur l'info sur un écran tactile. Un symbole **barré** veut dire non : prise non branchée, climatisation arrêtée, contact coupé, alarme inactive, aucune alerte. Une info en **orange** demande votre attention.
 
-Le widget **Bilans** reprend les chiffres du panneau : coût des recharges, coût aux 100 km, distance, énergie rechargée et consommation, avec quatre graphiques des 12 derniers mois.
+Le widget **Bilans** reprend les chiffres du panneau : coût des recharges, coût aux 100 km, distance, énergie rechargée, consommation et économies par rapport au carburant, avec quatre graphiques des 12 derniers mois.
 
 ![Le widget Bilans](../images/widget-report.png)
 

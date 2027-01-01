@@ -9,6 +9,11 @@
 - Nouveau widget **Bilans** pour les Designs : les chiffres et les graphiques du panneau (coûts, coût aux 100 km, distance, énergie).
 - Widget **Complet** : les mots sont de retour à côté des symboles. Une case à décocher garde les symboles seuls.
 - Véhicule : les commandes sont réparties en onglets par thème (batterie, charge, coûts, climatisation, etc.).
+- Panneau : **économies par rapport au carburant**, d'après la consommation d'une autre voiture et le prix du litre, à renseigner dans la configuration. Un nouveau prix ne change pas le passé.
+- Panneau : part des recharges à la maison en **heures creuses** et en heures pleines, et ce que le reste aurait économisé.
+- Panneau : **consommation** mois par mois, avec la température moyenne.
+- Panneau : courbe de la **santé de la batterie**, si la voiture donne cette valeur.
+- Bilans plus rapides : le calcul n'est refait que si une donnée a changé. Vos trajets, recharges et saisies ne sont pas modifiés.
 
 ## 1.3.4
 

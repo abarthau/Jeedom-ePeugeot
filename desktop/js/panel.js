@@ -405,27 +405,41 @@
    * Colonnes, une par mois ou par année : _items = [{ name, axis, values }]. Le total est au-dessus de chaque colonne
    * tant qu'il y a la place ; le détail exact est au survol et dans le tableau.
    */
-  function chart(_id, _items, _series, _digits, _unit) {
+  function chart(_id, _items, _series, _digits, _unit, _exact) {
     var plot = byId(_id)
     var axis = plot.nextElementSibling
     plot.textContent = axis.textContent = ''
     var totals = _items.map(function (item) {
       return _series.reduce(function (total, serie) { return total + (item.values[serie.key] || 0) }, 0)
     })
-    var max = Math.max.apply(null, totals)
+    var max = Math.max.apply(null, totals.concat(0))
+    var low = Math.min.apply(null, totals.concat(0))
+    var range = (max - low) || 1
     _items.forEach(function (item, index) {
       var column = plot.appendChild(element('div', null, 'epCol'))
-      column.title = [item.name].concat(_series.map(function (serie) { return (serie.name + ' ' + number(item.values[serie.key], _digits) + ' ' + _unit).trim() })).join('\n')
+      column.title = [item.name].concat(_series.map(function (serie) { return (serie.name + ' ' + number(item.values[serie.key], _digits) + ' ' + _unit).trim() })).concat(item.notes && item.notes[_id] ? item.notes[_id] : []).join('\n')
       // Arrondi, et sans espace des milliers : les valeurs doivent tenir côte à côte
-      if (totals[index] > 0 && _items.length <= 30) {
-        column.appendChild(element('span', number(totals[index], _digits > 0 && totals[index] < 10 ? 1 : 0).replace(/\s/g, '') + ' ' + _unit))
-      }
+      var label = totals[index] != 0 && _items.length <= 30
+        ? element('span', (number(totals[index], _digits > 0 && (_exact || Math.abs(totals[index]) < 10) ? 1 : 0).replace(/\s/g, '') + ' ' + _unit).trim()) : null
+      if (label && totals[index] > 0) column.appendChild(label)
       _series.filter(function (serie) { return item.values[serie.key] > 0 }).reverse().forEach(function (serie, position) {
         var bar = column.appendChild(element('div', null, 'epBarV' + (position == 0 ? ' epTop' : '')))
-        bar.style.height = Math.max(1, item.values[serie.key] / max * 80) + '%'
+        bar.style.height = Math.max(1, item.values[serie.key] / range * (low < 0 ? 72 : 80)) + '%'
         bar.style.background = 'var(' + serie.color + ')'
         if (serie.light) bar.style.opacity = .45
       })
+      if (low < 0) {
+        // Valeurs négatives : sous une ligne de zéro commune à toutes les colonnes
+        var below = column.appendChild(element('div', null, 'epBelow'))
+        below.style.height = 'calc(' + -low / range * 72 + '% + 16px)'
+        if (totals[index] < 0) {
+          var down = below.appendChild(element('div', null, 'epBarV'))
+          down.style.flex = 'none'
+          down.style.height = 'calc((100% - 16px) * ' + totals[index] / low + ')'
+          down.style.background = 'var(--ep-2)'
+          if (label) below.appendChild(label)
+        }
+      }
       axis.appendChild(element('span', item.axis))
     })
   }
@@ -497,11 +511,99 @@
       ? [{ key: 'known_km', name: '{{Trajets connus}}', color: '--ep-1' }, { key: 'guess_km', name: '{{Estimé}}', color: '--ep-1', light: true }]
       : [{ key: 'distance', name: '', color: '--ep-1' }], 0, 'km')
     chart('cost', items, [{ key: 'home', name: '{{Maison}}', color: '--ep-1' }, { key: 'away', name: '{{Services}}', color: '--ep-2' }], 2, '€')
+    displayExtras(items, view == 'years' ? known : months)
     byId('months').closest('.epWide').hidden = view == 'years'
     byId('years').closest('.epWide').hidden = view != 'years'
     balance('years', years.map(function (year) { return [year, total(byYear[year])] }))
     balance('months', months.map(function (month) { return [monthName(month.month), month] }))
     if (isAdmin) displayEntry()
+  }
+
+  /** Consommation et température, économies, heures creuses, santé de la batterie. */
+  function displayExtras(_items, _months) {
+    var degrees = function (_value) { return number(_value, 0).replace('-0', '0') + ' °C' }
+    _items.forEach(function (item) {
+      var values = item.values
+      values.rate = values.measured > 0 && values.used > 0 ? values.used / values.measured * 100 : 0
+      if (values.temp_days > 0) item.notes = { rate: ['{{Température moyenne}} ' + degrees(values.temp_sum / values.temp_days)] }
+    })
+    chart('rate', _items, [{ key: 'rate', name: '', color: '--ep-1' }], 1, '', true)
+    // La température est écrite sous le mois : deux échelles sur un même graphique se liraient mal
+    var cold = _items.some(function (item) { return item.notes }) && _items.length <= 13
+    byId('rateNote').textContent = cold ? '{{Sous les barres : la température moyenne, en °C.}}' : ''
+    if (cold) {
+      _items.forEach(function (item, index) {
+        var cell = byId('rate').nextElementSibling.children[index]
+        cell.appendChild(element('br'))
+        cell.appendChild(document.createTextNode(item.notes ? number(item.values.temp_sum / item.values.temp_days, 0).replace('-0', '0') + '°' : '–'))
+      })
+    }
+
+    byId('savingCard').style.display = data.fuel ? '' : 'none'
+    if (data.fuel) {
+      var compared = _months.filter(function (month) { return month.saving !== null })
+      chart('saving', _items, [{ key: 'saving', name: '', color: '--ep-1' }], 2, '€')
+      var all = data.months.filter(function (month) { return month.saving !== null })
+      byId('savingNote').textContent = compared.length == 0 ? '{{Pas encore de coût de recharge connu sur cette durée.}}'
+        : '{{Sur cette durée :}} ' + number(sum(compared, 'saving'), 0) + ' €. {{Depuis}} ' + monthName(all[0].month) + ' : ' + number(sum(all, 'saving'), 0) + ' €.'
+    }
+
+    var low = sum(_months, 'low_kwh')
+    var high = sum(_months, 'high_kwh')
+    var ever = data.months.some(function (month) { return month.low_kwh + month.high_kwh > 0 })
+    byId('hoursCard').style.display = ever ? '' : 'none'
+    if (ever) {
+      chart('hours', _items, [{ key: 'low_kwh', name: '{{Heures creuses}}', color: '--ep-1' }, { key: 'high_kwh', name: '{{Heures pleines}}', color: '--ep-1', light: true }], 0, '')
+      var shift = sum(_months, 'shift')
+      byId('hoursNote').textContent = low + high == 0 ? '{{Aucune recharge connue à la maison sur cette durée.}}'
+        : number(low / (low + high) * 100, 0) + ' % {{en heures creuses.}}' + (shift >= 1 ? ' {{Tout charger en heures creuses aurait économisé}} ' + number(shift, 0) + ' €.' : '')
+    }
+    displayHealth()
+
+    var setup = byId('setup')
+    var missing = [data.fuel ? '' : '{{vos économies par rapport au carburant}}', data.hours || ever ? '' : '{{la part des recharges en heures creuses}}'].filter(Boolean)
+    setup.style.display = missing.length && isAdmin ? '' : 'none'
+    setup.textContent = '{{Pour afficher aussi}} ' + missing.join(' {{et}} ') + ', {{complétez la partie 4 ou 5 de la configuration du plugin.}}'
+  }
+
+  /** Courbe et non barres : l'échelle ne part pas de zéro, pour voir une usure lente. */
+  function displayHealth() {
+    var box = byId('soh')
+    var points = data.health
+    box.textContent = ''
+    if (points.length == 0) {
+      byId('sohNote').textContent = '{{Votre voiture n\'a pas encore envoyé cette valeur. Certains modèles ne la donnent pas.}}'
+      return
+    }
+    var last = points[points.length - 1]
+    byId('sohNote').textContent = number(last.soh, 1) + ' % {{en}} ' + monthName(last.month) + (points.length > 1 ? ', ' + number(points[0].soh, 1) + ' % {{en}} ' + monthName(points[0].month) : '') + '.'
+    var rank = function (_month) { return Number(_month.substring(0, 4)) * 12 + Number(_month.substring(5)) }
+    var values = points.map(function (point) { return point.soh })
+    var top = Math.max(100, Math.ceil(Math.max.apply(null, values)))
+    var bottom = Math.min(90, Math.floor((Math.min.apply(null, values) - 2) / 5) * 5)
+    var width = Math.max(280, box.clientWidth || 560)
+    var node = function (_parent, _tag, _attributes, _text) {
+      var created = _parent.appendChild(document.createElementNS('http://www.w3.org/2000/svg', _tag))
+      Object.keys(_attributes).forEach(function (name) { created.setAttribute(name, _attributes[name]) })
+      if (_text !== undefined) created.textContent = _text
+      return created
+    }
+    var span = rank(last.month) - rank(points[0].month)
+    var x = function (_point) { return span ? 40 + (rank(_point.month) - rank(points[0].month)) / span * (width - 60) : width / 2 }
+    var y = function (_value) { return 12 + (top - _value) / (top - bottom) * 130 }
+    var svg = node(box, 'svg', { viewBox: '0 0 ' + width + ' 170', role: 'img', 'aria-label': byId('sohNote').textContent })
+    ;[top, (top + bottom) / 2, bottom].forEach(function (value) {
+      node(svg, 'line', { x1: 34, x2: width, y1: y(value), y2: y(value), stroke: 'rgba(128,128,128,.3)' })
+      node(svg, 'text', { x: 30, y: y(value) + 4, 'text-anchor': 'end' }, number(value, value % 1 ? 1 : 0))
+    })
+    if (span) node(svg, 'polyline', { points: points.map(function (point) { return x(point) + ',' + y(point.soh) }).join(' '), fill: 'none', style: 'stroke:var(--ep-1);stroke-width:2' })
+    points.forEach(function (point) {
+      var dot = node(svg, 'circle', { cx: x(point), cy: y(point.soh), r: points.length > 40 ? 2 : 4, style: 'fill:var(--ep-1)' })
+      node(dot, 'title', {}, monthName(point.month) + ' : ' + number(point.soh, 1) + ' %')
+    })
+    var short = function (_month) { return new Date(_month + '-15').toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' }) }
+    node(svg, 'text', { x: span ? 40 : width / 2, y: 164, 'text-anchor': span ? 'start' : 'middle' }, short(points[0].month))
+    if (span) node(svg, 'text', { x: width - 4, y: 164, 'text-anchor': 'end' }, short(last.month))
   }
 
   /** Bilans, du plus récent au plus ancien. « ≈ » : une partie est calculée d'après les trajets. */

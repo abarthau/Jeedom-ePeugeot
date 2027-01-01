@@ -193,7 +193,27 @@ if (!isConnect('admin')) {
       </div>
     </div>
 
-    <legend><i class="fas fa-cogs"></i> {{5. Réglages}}</legend>
+    <legend><i class="fas fa-gas-pump"></i> {{5. Comparer avec une voiture à carburant (facultatif)}}</legend>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Consommation de cette voiture}}</label>
+      <div class="col-md-7">
+        <input class="form-control" id="in_epFuelRate" inputmode="decimal" placeholder="6,5" style="width:90px;display:inline-block;"> {{litres aux 100 km}}
+        <span class="help-block" style="margin-bottom:0;">{{Par exemple celle de votre ancienne voiture. Le panneau affiche alors vos économies. Case vide : pas de comparaison.}}</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Prix du litre (TTC)}}</label>
+      <div class="col-md-7">
+        <div id="div_epFuel"></div>
+        <a class="btn btn-default btn-sm" id="bt_epFuelAdd"><i class="fas fa-plus"></i> {{Le prix a changé}}</a>
+        <span class="help-block" style="margin-bottom:0;">{{Chaque prix vaut jusqu'à la date du suivant : ajouter un prix ne change pas les économies déjà calculées avant sa date.}}</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <div class="col-md-offset-4 col-md-7"><a class="btn btn-success" id="bt_epFuelSave"><i class="fas fa-check"></i> {{Enregistrer la comparaison}}</a></div>
+    </div>
+
+    <legend><i class="fas fa-cogs"></i> {{6. Réglages}}</legend>
     <div class="form-group">
       <label class="col-md-4 control-label">{{Véhicule de la carte de recharge}}</label>
       <div class="col-md-4">
@@ -641,6 +661,64 @@ if (!isConnect('admin')) {
       call({ action: 'saveTariffs', from: from, tariffs: JSON.stringify(list), public: byId('sel_epPublic').value }, function() {
         loadTariffs()
         $.fn.showAlert({ message: '{{Prix enregistrés}}', level: 'success' })
+      })
+    })
+    // Comparaison avec une voiture à carburant
+    function addFuelPrice(_from, _price) {
+      var line = byId('div_epFuel').appendChild(document.createElement('div'))
+      line.style.marginBottom = '6px'
+      var input = function(_label, _width, _value, _type) {
+        var field = document.createElement('input')
+        field.className = 'form-control'
+        field.type = _type || 'text'
+        field.value = _value
+        field.setAttribute('aria-label', _label)
+        field.style.cssText = 'width:' + _width + 'px;display:inline-block;'
+        return field
+      }
+      var price = input('{{Prix du litre}}', 90, _price === '' ? '' : String(_price).replace('.', ','))
+      price.inputMode = 'decimal'
+      price.placeholder = '1,70'
+      price.dataset.key = 'price'
+      line.append(price, ' {{€ / litre}} ')
+      if (_from === null) {
+        line.append('{{depuis le début}}')
+        return
+      }
+      var from = input('{{À partir du}}', 160, _from, 'date')
+      from.dataset.key = 'from'
+      var remove = document.createElement('a')
+      remove.className = 'btn btn-default btn-xs'
+      remove.title = '{{Supprimer ce prix}}'
+      remove.innerHTML = '<i class="fas fa-trash"></i>'
+      remove.addEventListener('click', function() { line.remove() })
+      line.append('{{à partir du}} ', from, ' ', remove)
+    }
+    function loadFuel() {
+      call({ action: 'fuel' }, function(result) {
+        byId('div_epFuel').textContent = ''
+        byId('in_epFuelRate').value = result ? String(result.rate).replace('.', ',') : ''
+        ;(result ? result.prices : [{ price: '' }]).forEach(function(item, index) { addFuelPrice(index == 0 ? null : item.from, item.price) })
+      })
+    }
+    loadFuel()
+    byId('bt_epFuelAdd').addEventListener('click', function() {
+      var now = new Date()
+      addFuelPrice([now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-'), '')
+      byId('div_epFuel').lastElementChild.querySelector('input').focus()
+    })
+    byId('bt_epFuelSave').addEventListener('click', function() {
+      var prices = Array.from(byId('div_epFuel').children).map(function(line) {
+        var from = line.querySelector('[data-key=from]')
+        return { from: from ? from.value : '', price: line.querySelector('[data-key=price]').value, dated: from !== null }
+      })
+      if (prices.some(function(item) { return item.dated && item.from == '' })) {
+        $.fn.showAlert({ message: '{{Choisissez la date de chaque nouveau prix}}', level: 'warning' })
+        return
+      }
+      call({ action: 'saveFuel', rate: byId('in_epFuelRate').value, prices: JSON.stringify(prices) }, function() {
+        loadFuel()
+        $.fn.showAlert({ message: '{{Comparaison enregistrée}}', level: 'success' })
       })
     })
     showState()

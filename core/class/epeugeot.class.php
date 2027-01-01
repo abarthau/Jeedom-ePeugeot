@@ -306,7 +306,7 @@ class epeugeot extends eqLogic {
       'report' => array(
         __('En haut', __FILE__) => array('title' => __('Titre', __FILE__), 'period' => __('Choix de la période', __FILE__)),
         __('Chiffres', __FILE__) => array('k_cost' => __('Coût des recharges', __FILE__), 'k_rate' => __('Coût aux 100 km', __FILE__), 'k_distance' => __('Distance', __FILE__),
-          'k_energy' => __('Énergie rechargée', __FILE__), 'k_used' => __('Consommation', __FILE__)),
+          'k_energy' => __('Énergie rechargée', __FILE__), 'k_used' => __('Consommation', __FILE__), 'k_saving' => __('Économies par rapport au carburant', __FILE__)),
         __('Graphiques', __FILE__) => array('g_cost' => __('Coût des recharges', __FILE__), 'g_distance' => __('Distance', __FILE__), 'g_rate' => __('Coût aux 100 km', __FILE__),
           'g_energy' => __('Énergie rechargée', __FILE__)),
       ),
