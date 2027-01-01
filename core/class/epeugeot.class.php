@@ -492,6 +492,21 @@ class epeugeot extends eqLogic {
     return count($eqLogics) > 0 ? $eqLogics[0] : null;
   }
 
+  /** Chaque minute : relevé du compteur des véhicules qui en ont un. */
+  public static function cron() {
+    foreach (self::vehicles() as $eqLogic) {
+      if ($eqLogic->getIsEnable() != 1) {
+        continue;
+      }
+      try {
+        epeugeotHistory::sampleMeter($eqLogic);
+      } catch (Throwable $e) {
+        // Pas d'erreur chaque minute dans le journal : le bouton « Vérifier » et la fin de la recharge la signalent
+        log::add(__CLASS__, 'debug', $e->getMessage());
+      }
+    }
+  }
+
   public static function cronDaily() {
     epeugeotHistory::purge();
   }
@@ -897,7 +912,7 @@ class epeugeot extends eqLogic {
       'charging_type' => __('Limite de charge gérée par la voiture elle-même, si votre modèle la propose.', __FILE__),
       'charge_daily' => __('Demande à la voiture sa charge limitée, pour les trajets de tous les jours. Certains modèles ne la proposent pas.', __FILE__),
       'charge_trip' => __('Demande à la voiture une charge complète, avant un long trajet. Certains modèles ne la proposent pas.', __FILE__),
-      'last_charge_energy' => __('Énergie prise par la dernière recharge, pertes comprises.', __FILE__),
+      'last_charge_energy' => __('Énergie prise par la dernière recharge, pertes comprises. Mesurée si vous avez choisi le compteur de la prise, sinon estimée.', __FILE__),
       'last_charge_cost' => __('Prix de la dernière recharge : facturé par le service, ou calculé avec vos tarifs.', __FILE__),
       'month_cost' => __('Total des recharges depuis le début du mois, à la maison et ailleurs.', __FILE__),
       'month_home_energy' => __('Énergie rechargée à la maison depuis le début du mois.', __FILE__),
@@ -1180,6 +1195,30 @@ class epeugeot extends eqLogic {
       }
       $this->storeValues(array('charge_complete' => 0));
     }
+  }
+
+  /**
+   * Compteur de la prise choisi dans les réglages, ou null. value : kWh, ou kW si power ; null si la commande n'a pas de valeur.
+   */
+  public function meter() {
+    $id = trim((string) $this->getConfiguration('meterCmd'), "# \t\r\n");
+    if ($id === '') {
+      return null;
+    }
+    $cmd = is_numeric($id) ? cmd::byId($id) : null;
+    if (!is_object($cmd) || $cmd->getType() != 'info' || $cmd->getSubType() != 'numeric') {
+      throw new Exception(__('Compteur de la prise : la commande choisie n\'existe plus, ou n\'est pas une info numérique', __FILE__));
+    }
+    // Facteur vers kWh ou kW, et puissance ou non. Intensité : prise monophasée de 230 V
+    $units = array('kwh' => array(1, false), 'wh' => array(.001, false), 'mwh' => array(1000, false), 'kw' => array(1, true), 'w' => array(.001, true), 'a' => array(.23, true));
+    $unit = (string) $this->getConfiguration('meterUnit');
+    $unit = strtolower(trim($unit !== '' ? $unit : (string) $cmd->getUnite()));
+    if (!isset($units[$unit])) {
+      throw new Exception(__('Compteur de la prise : unité inconnue, choisissez ce que la commande mesure', __FILE__));
+    }
+    $value = $cmd->execCmd();
+    return array('cmd' => $cmd, 'factor' => $units[$unit][0], 'power' => $units[$unit][1], 'source' => $id . $unit,
+      'value' => is_numeric($value) ? $value * $units[$unit][0] : null);
   }
 
   /** Envoie un message par la commande choisie dans les réglages du véhicule. Retourne false si aucune n'est choisie. */

@@ -233,6 +233,9 @@ class eqLogic {
     }
   }
 }
+class history {
+  use stubObject;
+}
 class cmd {
   use stubObject;
   public static $all = array();
@@ -242,6 +245,17 @@ class cmd {
     return strtolower(strtr($_name, array('é' => 'e', 'É' => 'E', 'è' => 'e', 'ê' => 'e', 'à' => 'a', 'ô' => 'o', 'î' => 'i')));
   }
   public $sent = array();
+  public $past = array();
+  public function getHistory($_start, $_end) {
+    $result = array();
+    foreach ($this->past as $ts => $value) {
+      if (date('Y-m-d H:i:s', $ts) >= $_start && date('Y-m-d H:i:s', $ts) <= $_end) {
+        $history = new history();
+        $result[] = $history->setDatetime(date('Y-m-d H:i:s', $ts))->setValue($value);
+      }
+    }
+    return $result;
+  }
   public static function byId($_id) {
     foreach (self::$all as $cmd) {
       if ($cmd->getId() == $_id) {

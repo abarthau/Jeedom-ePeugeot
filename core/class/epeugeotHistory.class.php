@@ -12,6 +12,10 @@ class epeugeotHistory {
   const RESUME = 1800;
   /** Tolérance entre les horloges du véhicule et de la borne */
   const MARGIN = 1800;
+  /** Les relevés du compteur ne servent qu'à mesurer les recharges, dont la plus longue absence suivie est de 30 jours */
+  const METER_DAYS = 40;
+  /** Recharges passées cherchées dans l'historique Jeedom */
+  const METER_MONTHS = 36;
   /** Dix ans de bilans au plus */
   const MAX_MONTHS = 120;
   /** Valeurs d'un mois modifiables à la main, et maximum accepté */
@@ -30,13 +34,19 @@ class epeugeotHistory {
       `start_ts` INT NOT NULL, `end_ts` INT NULL, `level_start` DOUBLE NULL, `level_end` DOUBLE NULL,
       `energy` DOUBLE NULL, `billed` DOUBLE NULL, `cost` DOUBLE NULL, `cost_kind` VARCHAR(16) NULL,
       `service` VARCHAR(32) NULL, `place` VARCHAR(190) NULL, `lat` DOUBLE NULL, `lon` DOUBLE NULL,
-      `mode` VARCHAR(32) NULL, `mileage` DOUBLE NULL, `hidden` INT NOT NULL DEFAULT 0, `service_kind` VARCHAR(16) NULL,
+      `mode` VARCHAR(32) NULL, `mileage` DOUBLE NULL, `hidden` INT NOT NULL DEFAULT 0, `service_kind` VARCHAR(16) NULL, `metered` DOUBLE NULL,
       PRIMARY KEY (`id`), UNIQUE (`eqLogic_id`, `ext_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-    try {
-      self::query('SELECT `service_kind` FROM `epeugeot_charge` LIMIT 1');
-    } catch (Throwable $e) {
-      self::query('ALTER TABLE `epeugeot_charge` ADD COLUMN `service_kind` VARCHAR(16) NULL'); // table d'avant la 1.2
+    // Colonnes absentes des tables d'avant la 1.2 et la 1.3.3
+    foreach (array('service_kind' => 'VARCHAR(16)', 'metered' => 'DOUBLE') as $name => $type) {
+      try {
+        self::query('SELECT `' . $name . '` FROM `epeugeot_charge` LIMIT 1');
+      } catch (Throwable $e) {
+        self::query('ALTER TABLE `epeugeot_charge` ADD COLUMN `' . $name . '` ' . $type . ' NULL');
+      }
     }
+    self::query('CREATE TABLE IF NOT EXISTS `epeugeot_meter` (
+      `eqLogic_id` INT NOT NULL, `ts` INT NOT NULL, `kwh` DOUBLE NOT NULL, `raw` DOUBLE NOT NULL, `source` VARCHAR(32) NOT NULL,
+      PRIMARY KEY (`eqLogic_id`, `ts`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     self::query('CREATE TABLE IF NOT EXISTS `epeugeot_point` (
       `eqLogic_id` INT NOT NULL, `ts` INT NOT NULL, `lat` DOUBLE NOT NULL, `lon` DOUBLE NOT NULL,
       PRIMARY KEY (`eqLogic_id`, `ts`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
@@ -47,7 +57,7 @@ class epeugeotHistory {
   }
 
   public static function dropTables() {
-    foreach (array('trip', 'charge', 'point', 'month') as $name) {
+    foreach (array('trip', 'charge', 'point', 'month', 'meter') as $name) {
       self::query('DROP TABLE IF EXISTS `epeugeot_' . $name . '`');
     }
   }
@@ -78,13 +88,14 @@ class epeugeotHistory {
   }
 
   public static function removeVehicle($_id) {
-    foreach (array('trip', 'charge', 'point', 'month') as $name) {
+    foreach (array('trip', 'charge', 'point', 'month', 'meter') as $name) {
       self::query('DELETE FROM `epeugeot_' . $name . '` WHERE `eqLogic_id` = :id', array('id' => $_id));
     }
   }
 
   /** Efface ce qui est plus ancien que la durée choisie. 0 : tout est conservé. Les bilans saisis à la main restent. */
   public static function purge() {
+    self::query('DELETE FROM `epeugeot_meter` WHERE `ts` < :ts', array('ts' => time() - self::METER_DAYS * 86400));
     $months = intval(config::byKey('historyMonths', self::PLUGIN, 0));
     if ($months <= 0) {
       return;
@@ -242,16 +253,24 @@ class epeugeotHistory {
     return $inside / $count;
   }
 
-  /** kWh payés : ceux de la borne s'ils sont connus, sinon ceux de la batterie plus les pertes. */
+  /** kWh payés : ceux de la borne s'ils sont connus, sinon ceux du compteur de la maison, sinon ceux de la batterie plus les pertes. */
   public static function paidEnergy($_charge) {
     if ($_charge['billed'] !== null) {
       return floatval($_charge['billed']);
+    }
+    if (self::isMetered($_charge)) {
+      return floatval($_charge['metered']);
     }
     if ($_charge['energy'] === null) {
       return null;
     }
     // En charge rapide, la conversion a lieu dans la borne : elle compte après les pertes
     return floatval($_charge['energy']) / (1 - ($_charge['mode'] == 'Rapide' ? 0 : self::loss()));
+  }
+
+  /** Le compteur de la maison ne dit rien d'une recharge faite ailleurs. */
+  private static function isMetered($_charge) {
+    return $_charge['billed'] === null && isset($_charge['metered']) && $_charge['service'] == 'home';
   }
 
   /** Part de l'énergie perdue en charge lente. */
@@ -453,7 +472,248 @@ class epeugeotHistory {
     $capacity = $_eqLogic->batteryCapacity();
     self::change('charge', $_charge['id'], array('end_ts' => $_end, 'level_end' => $_level,
       'energy' => $capacity > 0 ? round(max(0, $gain) * $capacity / 100, 2) : null));
+    self::measure($_eqLogic, $_charge['id'], true);
     self::reprice($_charge['id']);
+  }
+
+  /* ---------------------------- Compteur de la maison --------------------------- */
+
+  /**
+   * Ajoute une lecture au total. $_last : lecture précédente (ts, kwh, raw), $_raw : kWh du compteur, ou kW si $_power.
+   * Un compteur remis à zéro (par exemple chaque jour) ou remplacé ne fausse pas le total.
+   */
+  private static function advance($_last, $_ts, $_raw, $_power) {
+    $hours = ($_ts - $_last['ts']) / 3600;
+    if ($_power) {
+      $gain = max(0, $_last['raw']) * $hours;
+    } else {
+      $gain = $_raw - $_last['raw'];
+      if ($gain < 0) {
+        if ($_raw > $_last['raw'] * .5) {
+          return array('ts' => $_ts, 'kwh' => $_last['kwh'], 'raw' => $_last['raw']); // léger recul : arrondi ou moyenne
+        }
+        $gain = $_raw;
+      }
+      if ($gain > 50 * $hours + 2) {
+        $gain = 0; // impossible pour une prise : lecture erronée ou compteur changé
+      }
+    }
+    return array('ts' => $_ts, 'kwh' => $_last['kwh'] + $gain, 'raw' => $_raw);
+  }
+
+  /** Relève le compteur choisi pour ce véhicule. Appelée chaque minute. */
+  public static function sampleMeter($_eqLogic, $_now = null) {
+    $now = $_now === null ? time() : $_now;
+    $meter = $_eqLogic->meter();
+    if ($meter === null || $meter['value'] === null) {
+      return;
+    }
+    $id = $_eqLogic->getId();
+    $last = self::one('SELECT * FROM `epeugeot_meter` WHERE `eqLogic_id` = :id ORDER BY `ts` DESC LIMIT 1', array('id' => $id));
+    if ($last !== null && $last['ts'] >= $now) {
+      return;
+    }
+    if ($last === null || $last['source'] != $meter['source']) {
+      $row = array('ts' => $now, 'kwh' => $last === null ? 0 : $last['kwh'], 'raw' => $meter['value']);
+    } else {
+      $row = self::advance($last, $now, $meter['value'], $meter['power']);
+    }
+    self::insert('meter', array('eqLogic_id' => $id, 'source' => $meter['source']) + $row);
+
+    // Le compteur envoie souvent sa dernière valeur un peu après la fin
+    $changed = false;
+    foreach (self::query('SELECT `id` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `level_start` IS NOT NULL AND `end_ts` > :ts', array('id' => $id, 'ts' => $now - 1200)) as $charge) {
+      if (self::measure($_eqLogic, $charge['id'])) {
+        self::reprice($charge['id']);
+        $changed = true;
+      }
+    }
+    if ($changed) {
+      $_eqLogic->storeValues(self::totals($id));
+    }
+  }
+
+  private static function meterAt($_id, $_ts) {
+    $row = self::one('SELECT `kwh` FROM `epeugeot_meter` WHERE `eqLogic_id` = :id AND `ts` <= :ts ORDER BY `ts` DESC LIMIT 1', array('id' => $_id, 'ts' => $_ts));
+    return $row === null ? null : floatval($row['kwh']);
+  }
+
+  /** Écarte un compteur muet, partagé avec d'autres appareils, ou qui a servi à un autre véhicule. */
+  private static function plausible($_kwh, $_energy) {
+    return $_kwh > 0 && ($_energy === null || ($_kwh >= $_energy * .7 - 1 && $_kwh <= $_energy * 2 + 3));
+  }
+
+  /** Énergie comptée pendant une recharge terminée. Retourne true si la valeur a changé. */
+  private static function measure($_eqLogic, $_chargeId, $_warn = false) {
+    $id = $_eqLogic->getId();
+    $charge = self::one('SELECT * FROM `epeugeot_charge` WHERE `id` = :id', array('id' => $_chargeId));
+    if ($charge === null || trim((string) $_eqLogic->getConfiguration('meterCmd')) === '') {
+      return false;
+    }
+    // Le véhicule annonce le début avec retard : on remonte tant que le compteur tournait, sans empiéter sur la recharge d'avant
+    $before = self::one('SELECT MAX(`end_ts`) AS `ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `end_ts` <= :ts AND `id` <> :charge',
+      array('id' => $id, 'ts' => $charge['start_ts'], 'charge' => $_chargeId));
+    $floor = $before === null ? 0 : intval($before['ts']) + 900;
+    $start = intval($charge['start_ts']);
+    $from = self::meterAt($id, $start);
+    for ($step = 0; $step < 4 && $from !== null && $start - 900 >= $floor; $step++) {
+      $earlier = self::meterAt($id, $start - 900);
+      if ($earlier === null || $from - $earlier < .05) {
+        break;
+      }
+      $start -= 900;
+      $from = $earlier;
+    }
+    $kwh = $from === null ? null : self::meterAt($id, $charge['end_ts'] + 900) - $from;
+    if ($kwh !== null && !self::plausible($kwh, $charge['energy'])) {
+      $kwh = null;
+    }
+    // Recharge déjà retrouvée dans l'historique du compteur : les deux n'en font qu'une
+    $found = self::query("SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `service_kind` = 'meter' AND `start_ts` >= :start AND `end_ts` <= :end",
+      array('id' => $id, 'start' => $charge['start_ts'] - self::MARGIN, 'end' => $charge['end_ts'] + self::MARGIN));
+    if (count($found) > 0) {
+      $kwh = $kwh === null ? array_sum(array_column($found, 'metered')) : $kwh;
+      foreach ($found as $row) {
+        self::query('DELETE FROM `epeugeot_charge` WHERE `id` = :id', array('id' => $row['id']));
+      }
+    }
+    if ($kwh === null) {
+      if ($_warn && $charge['service'] == 'home') {
+        log::add(self::PLUGIN, 'warning', __('Compteur de la prise : mesure absente ou incohérente avec la batterie, énergie estimée pour cette recharge', __FILE__));
+      }
+      return false; // une mesure déjà obtenue est gardée
+    }
+    $kwh = round($kwh, 2);
+    if ($charge['metered'] !== null && abs($charge['metered'] - $kwh) < .005) {
+      return false;
+    }
+    self::change('charge', $_chargeId, array('metered' => $kwh));
+    return true;
+  }
+
+  /** Recharges visibles dans l'historique Jeedom du compteur : start, end, kwh. */
+  public static function meterSessions($_eqLogic, $_now) {
+    $meter = $_eqLogic->meter();
+    if ($meter === null) {
+      throw new Exception(__('Choisissez le compteur, puis sauvegardez', __FILE__));
+    }
+    $sessions = array();
+    $session = $last = $previous = $since = null;
+    $finish = function () use (&$session, &$sessions) {
+      if ($session !== null && $session['kwh'] >= 1 && $session['kwh'] <= 150 && $session['end'] - $session['start'] <= 48 * 3600) {
+        $session['kwh'] = round($session['kwh'], 2);
+        $sessions[] = $session;
+      }
+      $session = null;
+    };
+    for ($ts = strtotime('-' . self::METER_MONTHS . ' months', $_now); $ts < $_now; $ts = $next) {
+      $next = min($_now, strtotime('+1 month', $ts)); // mois par mois : un historique peut être très long
+      $points = array();
+      foreach ($meter['cmd']->getHistory(date('Y-m-d H:i:s', $ts), date('Y-m-d H:i:s', $next)) as $history) {
+        if (is_numeric($history->getValue())) {
+          $points[strtotime($history->getDatetime())] = $history->getValue() * $meter['factor'];
+        }
+      }
+      ksort($points);
+      foreach ($points as $at => $raw) {
+        if ($last === null) {
+          $since = $at;
+          $last = array('ts' => $at, 'kwh' => 0, 'raw' => $raw);
+          continue;
+        }
+        if ($at <= $last['ts']) {
+          continue;
+        }
+        $row = self::advance($last, $at, $raw, $meter['power']);
+        $gain = $row['kwh'] - $last['kwh'];
+        $length = $at - $last['ts'];
+        // Une charge prend au moins 1,4 kW. Jeedom réduit l'historique ancien à une valeur par heure : une puissance
+        // tenue longtemps reste une mesure, mais un index relevé moins souvent ne dit pas quand la voiture a chargé
+        if ($gain / $length * 3600 >= .8 && ($meter['power'] || $length <= 3 * 3600)) {
+          if ($session !== null && $last['ts'] - $session['end'] > 3600) {
+            $finish();
+          }
+          if ($session === null) {
+            // Début de la charge, compris dans l'intervalle d'avant
+            $near = $previous !== null && $previous['gain'] > .05 && $previous['gain'] <= 1;
+            $session = array('start' => $near && $previous['length'] <= 3700 ? $previous['ts'] : $last['ts'], 'end' => $at, 'kwh' => $near ? $previous['gain'] : 0);
+          } else {
+            $session['kwh'] += $session['pause'];
+          }
+          $session['kwh'] += $gain;
+          $session['end'] = $at;
+          $session['pause'] = 0;
+        } elseif ($session !== null) {
+          if ($session['pause'] == 0 && $session['end'] == $last['ts'] && $length <= 3700) {
+            $session['kwh'] += $gain; // fin de la charge, comprise dans cet intervalle
+          } else {
+            $session['pause'] += $gain;
+          }
+        }
+        $previous = array('ts' => $last['ts'], 'gain' => $gain, 'length' => $length);
+        $last = $row;
+      }
+    }
+    // Une charge peut-être encore en cours est laissée au suivi normal
+    if ($session !== null && $session['end'] < $_now - self::MARGIN) {
+      $finish();
+    }
+    return array('since' => $since, 'sessions' => array_map(function ($_session) {
+      unset($_session['pause']);
+      return $_session;
+    }, $sessions));
+  }
+
+  /**
+   * Compare l'historique du compteur aux recharges connues. Celles qui manquent sont ajoutées, celles de la maison
+   * sans mesure sont complétées. $_save = false : ne change rien, pour montrer le résultat avant.
+   */
+  public static function importMeter($_eqLogic, $_save, $_now = null) {
+    $id = $_eqLogic->getId();
+    $found = self::meterSessions($_eqLogic, $_now === null ? time() : $_now);
+    $result = array('since' => $found['since'], 'known' => 0, 'measured' => 0, 'added' => array());
+    // Recharges retirées de la liste comprises : elles ne doivent pas revenir
+    $charges = array();
+    foreach (self::query('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id', array('id' => $id)) as $charge) {
+      $charges[$charge['id']] = $charge;
+    }
+    $sums = array();
+    foreach ($found['sessions'] as $session) {
+      $best = $score = null;
+      foreach ($charges as $charge) {
+        $overlap = min($session['end'], $charge['end_ts'] === null ? PHP_INT_MAX : $charge['end_ts']) - max($session['start'], $charge['start_ts']);
+        if ($overlap > -self::MARGIN && ($best === null || $overlap > $score)) {
+          $best = $charge['id'];
+          $score = $overlap;
+        }
+      }
+      if ($best === null) {
+        $result['added'][] = $session;
+      } else {
+        $result['known']++;
+        $sums[$best] = (isset($sums[$best]) ? $sums[$best] : 0) + $session['kwh'];
+      }
+    }
+    foreach ($sums as $chargeId => $kwh) {
+      $charge = $charges[$chargeId];
+      if ($charge['service'] == 'home' && $charge['billed'] === null && $charge['metered'] === null && $charge['end_ts'] !== null && self::plausible($kwh, $charge['energy'])) {
+        $result['measured']++;
+        if ($_save) {
+          self::change('charge', $chargeId, array('metered' => round($kwh, 2)));
+          self::reprice($chargeId);
+        }
+      }
+    }
+    if ($_save && count($result['added']) > 0) {
+      foreach ($result['added'] as $session) {
+        self::insert('charge', array('eqLogic_id' => $id, 'start_ts' => $session['start'], 'end_ts' => $session['end'], 'service' => 'home',
+          'service_kind' => 'meter', 'metered' => $session['kwh']));
+      }
+      // Depuis cette date, les recharges à la maison sont mesurées : plus besoin de les déduire des trajets
+      config::save('meterSince' . $id, $found['since'], self::PLUGIN);
+      self::reprice(null, true);
+    }
+    return $result;
   }
 
   /* -------------------------------- Importations ------------------------------- */
@@ -596,7 +856,7 @@ class epeugeotHistory {
         continue;
       }
       $values = array();
-      foreach (array('level_start', 'level_end', 'energy', 'lat', 'lon', 'mode', 'mileage') as $key) {
+      foreach (array('level_start', 'level_end', 'energy', 'lat', 'lon', 'mode', 'mileage', 'metered') as $key) {
         $values[$key] = $car[$key];
       }
       if ($car['service_kind'] == 'manual') {
@@ -614,7 +874,7 @@ class epeugeotHistory {
     $public = config::byKey('publicService', self::PLUGIN, 'electromob');
     foreach ($cars as $charge) {
       $service = $charge['service'];
-      if ($charge['service_kind'] == 'manual' || !in_array($service, array(null, '', 'home', $public))) {
+      if (in_array($charge['service_kind'], array('manual', 'meter')) || !in_array($service, array(null, '', 'home', $public))) {
         continue;
       }
       list($lat, $lon) = self::located($charge);
@@ -645,6 +905,7 @@ class epeugeotHistory {
     }
     $first = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NULL AND `level_start` IS NOT NULL', array('id' => $_id));
     $since = min($until, ($first === null || $first['ts'] === null) ? $until : intval($first['ts']));
+    $since = min($since, intval(config::byKey('meterSince' . $_id, self::PLUGIN, $since)));
     $from = 0;
     if (config::byKey('evcSynced', self::PLUGIN, 0) == 0) {
       // Un fichier ne couvre que sa période
@@ -812,6 +1073,7 @@ class epeugeotHistory {
       $row = self::round($_row, array('ext_id', 'place', 'service', 'service_kind', 'mode'));
       $paid = self::paidEnergy($_row);
       $row['paid'] = $paid === null ? null : round($paid, 2);
+      $row['measured'] = self::isMetered($_row);
       return $row;
     }, $rows);
   }

@@ -47,7 +47,7 @@ Ces explications sont aussi dans le plugin : ouvrez votre véhicule, puis l'ongl
 | Limite de charge du véhicule | Info | Limite de charge gérée par la voiture elle-même, si votre modèle la propose. |
 | Charge limitée (véhicule) | **Action** | Demande à la voiture sa charge limitée, pour les trajets de tous les jours. Certains modèles ne la proposent pas. |
 | Charge complète (véhicule) | **Action** | Demande à la voiture une charge complète, avant un long trajet. Certains modèles ne la proposent pas. |
-| Dernière recharge : énergie (kWh) | Info | Énergie prise par la dernière recharge, pertes comprises. |
+| Dernière recharge : énergie (kWh) | Info | Énergie prise par la dernière recharge, pertes comprises. Mesurée si vous avez choisi le compteur de la prise, sinon estimée. |
 | Dernière recharge : coût (€) | Info | Prix de la dernière recharge : facturé par le service, ou calculé avec vos tarifs. |
 | Coût des recharges du mois (€) | Info | Total des recharges depuis le début du mois, à la maison et ailleurs. |
 | Recharges à la maison du mois : énergie (kWh) | Info | Énergie rechargée à la maison depuis le début du mois. |

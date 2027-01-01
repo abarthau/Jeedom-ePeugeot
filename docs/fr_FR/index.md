@@ -89,6 +89,7 @@ Chaque barre indique sa valeur : les kilomètres du mois, et le coût des rechar
 |---|---|
 | facturé | Prix donné par le service de recharge. |
 | estimé | Énergie multipliée par votre tarif. « ≈ » signale une énergie calculée depuis la batterie. |
+| mesuré | Énergie lue sur le compteur de la prise, multipliée par votre tarif. |
 | saisi | Prix corrigé à la main. Il n'est plus modifié. Videz la case pour revenir à l'estimation. |
 
 Le plugin ne connaît aucun prix. Dans la configuration, partie **Combien coûtent vos recharges ?**, remplissez seulement ce qui vous concerne :
@@ -104,6 +105,28 @@ Le plugin ne connaît aucun prix. Dans la configuration, partie **Combien coûte
 Cliquez ensuite sur **Enregistrer mes prix** : le bouton **Sauvegarder** de Jeedom ne les enregistre pas.
 
 L'énergie estimée dépend de la **capacité utile** de la batterie. Si la valeur annoncée par Peugeot est absente ou fausse, saisissez-la dans la page de l'équipement.
+
+### Mesurer les recharges à la maison avec un compteur
+
+Sans compteur, l'énergie prise à la maison est estimée d'après la batterie et un pourcentage de pertes. Si une prise connectée ou un compteur mesure la prise de la voiture dans Jeedom, le plugin peut utiliser sa valeur réelle.
+
+![Réglage du compteur de la prise](../images/meter.png)
+
+1. Ouvrez votre véhicule dans la page du plugin.
+2. Dans **Compteur de la prise**, choisissez l'info du compteur. Préférez l'**énergie en kWh ou Wh** ; la puissance (W) convient aussi. L'intensité (A) n'est qu'approximative : le plugin suppose 230 V en monophasé.
+3. Sauvegardez, puis cliquez sur **Vérifier**.
+
+Le compteur doit mesurer **seulement la voiture**. Une valeur incohérente avec la batterie est ignorée : la recharge reste alors estimée, et le journal du plugin le signale. Le compteur est relevé chaque minute, et il est ignoré pour les recharges faites ailleurs.
+
+**Retrouver les recharges passées**
+
+Si la commande du compteur est historisée, cliquez sur **Chercher les recharges passées**. Le plugin lit jusqu'à trois ans d'historique et montre ce qu'il a trouvé. Rien n'est ajouté avant votre accord.
+
+- Les recharges déjà connues ne sont pas ajoutées une deuxième fois. Celles qui étaient estimées reçoivent la mesure du compteur.
+- Les mois couverts par le compteur n'utilisent plus l'estimation tirée des trajets.
+- Jeedom réduit l'historique ancien, souvent à une valeur par heure : les horaires sont alors exacts à une heure près.
+- Un compteur relevé une seule fois par jour ne permet pas de retrouver les recharges.
+- Les coûts sont calculés avec vos tarifs actuels.
 
 ### Compte de recharge EVC-net (Electro-Mob, 50five...)
 

@@ -78,10 +78,12 @@ function epeugeotAjax(_data, _success) {
     data: _data,
     dataType: 'json',
     error: function (request, status, error) {
+      $('#div_epeugeotMeter').empty()
       handleAjaxError(request, status, error)
     },
     success: function (data) {
       if (data.state != 'ok') {
+        $('#div_epeugeotMeter').empty()
         $.fn.showAlert({ message: data.result, level: 'danger' })
         return
       }
@@ -184,3 +186,61 @@ document.getElementById('bt_epeugeotNotifyTest').addEventListener('click', funct
     $.fn.showAlert({ message: '{{Message envoyé : vérifiez sa réception}}', level: 'success' })
   })
 })
+
+/* Compteur de la prise */
+function epeugeotNumber(_value) {
+  return Number(_value).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+}
+
+document.getElementById('bt_epeugeotMeter').addEventListener('click', function () {
+  jeedom.cmd.getSelectModal({ cmd: { type: 'info', subType: 'numeric' } }, function (_result) {
+    $('#in_epeugeotMeter').val(_result.human).trigger('change')
+  })
+})
+
+document.getElementById('bt_epeugeotMeterTest').addEventListener('click', function () {
+  epeugeotAjax({ action: 'testMeter', id: $('.eqLogicAttr[data-l1key=id]').value() }, function (_result) {
+    $.fn.showAlert({ message: '{{Valeur lue :}} ' + Number(_result.value).toLocaleString('fr-FR') + (_result.power ? ' kW' : ' kWh'), level: 'success' })
+  })
+})
+
+/* Montre ce que contient l'historique, puis ajoute seulement après accord */
+function epeugeotMeterHistory(_save) {
+  var box = document.getElementById('div_epeugeotMeter')
+  var id = $('.eqLogicAttr[data-l1key=id]').value()
+  box.textContent = '{{Recherche en cours...}}'
+  epeugeotAjax({ action: 'meterHistory', id: id, save: _save ? 1 : 0 }, function (_result) {
+    var add = function (_tag, _text, _class) {
+      var element = box.appendChild(document.createElement(_tag))
+      element.textContent = _text
+      element.className = _class || ''
+      return element
+    }
+    var total = _result.added.reduce(function (_sum, _charge) { return _sum + _charge.kwh }, 0)
+    box.textContent = ''
+    if (_save) {
+      add('div', _result.added.length + ' {{recharge(s) ajoutée(s)}}, ' + _result.measured + ' {{complétée(s) avec la mesure du compteur.}}', 'alert alert-success')
+      return
+    }
+    if (_result.since === null) {
+      add('div', "{{Cette commande n'a pas d'historique. Cochez « Historiser » sur la commande du compteur pour en garder un à partir de maintenant.}}", 'alert alert-warning')
+      return
+    }
+    add('div', '{{Historique depuis le}} ' + new Date(_result.since * 1000).toLocaleDateString('fr-FR') + ' : ' + _result.added.length + ' {{recharge(s) à ajouter}} ('
+      + epeugeotNumber(total) + ' kWh), ' + _result.known + ' {{déjà connue(s), dont}} ' + _result.measured + ' {{à compléter avec la mesure.}}')
+    if (_result.added.length > 0) {
+      var list = add('div', '', 'well well-sm')
+      list.style.cssText = 'max-height:180px;overflow:auto;margin:6px 0;'
+      _result.added.slice().reverse().forEach(function (_charge) {
+        var minutes = Math.round((_charge.end - _charge.start) / 60)
+        list.appendChild(document.createElement('div')).textContent = new Date(_charge.start * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+          + ' · ' + Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0') + ' · ' + epeugeotNumber(_charge.kwh) + ' kWh'
+      })
+    }
+    if (_result.added.length + _result.measured > 0) {
+      add('a', '{{Ajouter ces recharges}}', 'btn btn-success btn-sm').addEventListener('click', function () { epeugeotMeterHistory(true) })
+    }
+  })
+}
+
+document.getElementById('bt_epeugeotMeterHistory').addEventListener('click', function () { epeugeotMeterHistory(false) })

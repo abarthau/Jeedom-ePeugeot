@@ -208,6 +208,31 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								</div>
 							</div>
 							<div class="form-group epVehicle">
+								<label class="col-sm-4 control-label">{{Compteur de la prise}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Commande Jeedom qui mesure la prise ou la borne de la voiture, et rien d'autre. Les kWh des recharges à la maison sont alors mesurés au lieu d'être estimés.}}"></i></sup>
+								</label>
+								<div class="col-sm-6">
+									<div class="input-group">
+										<input type="text" class="eqLogicAttr form-control roundedLeft" data-l1key="configuration" data-l2key="meterCmd" id="in_epeugeotMeter" placeholder="{{Aucun : énergie estimée}}">
+										<span class="input-group-btn">
+											<a class="btn btn-default" id="bt_epeugeotMeter" title="{{Choisir la commande}}"><i class="fas fa-list-alt"></i></a>
+											<a class="btn btn-default roundedRight" id="bt_epeugeotMeterTest"><i class="fas fa-check"></i> {{Vérifier}}</a>
+										</span>
+									</div>
+									<select class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="meterUnit" aria-label="{{Ce que mesure la commande}}" style="margin-top:5px;">
+										<option value="">{{Mesure : d'après l'unité de la commande}}</option>
+										<option value="kWh">{{Énergie en kWh (le plus précis)}}</option>
+										<option value="Wh">{{Énergie en Wh (le plus précis)}}</option>
+										<option value="W">{{Puissance en W}}</option>
+										<option value="kW">{{Puissance en kW}}</option>
+										<option value="A">{{Intensité en A (230 V monophasé, approximatif)}}</option>
+									</select>
+									<div class="help-block">{{Sauvegardez avant de vérifier ou de chercher.}}</div>
+									<a class="btn btn-default btn-sm" id="bt_epeugeotMeterHistory"><i class="fas fa-history"></i> {{Chercher les recharges passées}}</a>
+									<div id="div_epeugeotMeter" style="margin-top:8px;"></div>
+								</div>
+							</div>
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Capacité utile (kWh)}}
 									<sup><i class="fas fa-question-circle tooltips" title="{{Sert à estimer l'énergie des recharges. Vide : valeur annoncée par Peugeot.}}"></i></sup>
 								</label>

@@ -72,6 +72,28 @@ try {
       }
       ajax::success();
       break;
+    case 'testMeter':
+    case 'meterHistory':
+      $vehicle = eqLogic::byId(init('id'));
+      if (!is_object($vehicle) || $vehicle->getEqType_name() != 'epeugeot') {
+        throw new Exception(__('Véhicule introuvable', __FILE__));
+      }
+      if (init('action') == 'meterHistory') {
+        $result = epeugeotHistory::importMeter($vehicle, init('save') == 1);
+        if (init('save') == 1) {
+          $vehicle->storeValues(epeugeotHistory::totals($vehicle->getId()));
+        }
+        ajax::success($result);
+      }
+      $meter = $vehicle->meter();
+      if ($meter === null) {
+        throw new Exception(__('Choisissez le compteur, puis sauvegardez', __FILE__));
+      }
+      if ($meter['value'] === null) {
+        throw new Exception(__('La commande n\'a pas encore de valeur', __FILE__));
+      }
+      ajax::success(array('value' => round($meter['value'], 3), 'power' => $meter['power']));
+      break;
     case 'addWidget':
       ajax::success(epeugeot::addWidget());
       break;

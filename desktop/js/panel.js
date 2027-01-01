@@ -275,7 +275,8 @@
       }
       row.appendChild(element('td', charge.place || '', 'epPlace'))
       row.appendChild(element('td', charge.level_start === null ? '–' : charge.level_start + ' → ' + charge.level_end + ' %', 'epNum'))
-      row.appendChild(element('td', (charge.billed === null && charge.paid !== null ? '≈ ' : '') + number(charge.paid, 1), 'epNum'))
+      var energy = row.appendChild(element('td', (charge.billed === null && !charge.measured && charge.paid !== null ? '≈ ' : '') + number(charge.paid, 1), 'epNum'))
+      if (charge.measured) energy.title = '{{Mesuré par le compteur de la prise}}'
       var cost = row.appendChild(element('td', null, 'epNum'))
       if (isAdmin && !running) {
         var input = cost.appendChild(element('input', null, 'form-control'))
@@ -286,7 +287,7 @@
       } else {
         cost.appendChild(element('span', number(charge.cost, 2)))
       }
-      cost.appendChild(element('span', ' € ' + (kinds[charge.cost_kind] || ''), 'epKind'))
+      cost.appendChild(element('span', ' € ' + (charge.measured && charge.cost_kind == 'estimated' ? '{{mesuré}}' : kinds[charge.cost_kind] || ''), 'epKind'))
       var last = row.appendChild(element('td'))
       if (isAdmin && !running) {
         var remove = last.appendChild(element('a', null, 'btn btn-xs btn-default'))
