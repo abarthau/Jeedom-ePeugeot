@@ -403,7 +403,8 @@ class epeugeot extends eqLogic {
     $widget->setConfiguration('widgetHide', $_hide);
     $widget->setConfiguration('widgetWidth', $_width);
     $widget->setConfiguration('widgetHeight', $_height);
-    return $widget->toHtml('dplan');
+    // Jeedom sauvegarde tout élément « eqLogic » visible de la page : l'aperçu ne doit pas passer pour un équipement
+    return preg_replace('/class="eqLogic /', 'class="', $widget->toHtml('dplan'), 1);
   }
 
   public function refreshWidget() {

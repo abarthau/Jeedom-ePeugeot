@@ -41,6 +41,7 @@ $custom = function ($_type, $_hide, $_width, $_height) use ($widgets, $first) {
   return epeugeot::previewWidget($widgets[0]->getId(), $_type, $first->getId(), 'light', '0', $_hide, $_width, $_height);
 };
 $html = $custom('full', 'b_unlock,mileage,"><script>', '500', '9999');
+check('aperçu : n\'est pas pris pour un équipement à sauvegarder', preg_match('/class="[^"]*(?<![\w-])eqLogic(?![\w-])/', $html) === 0 && preg_match('/class="eqLogic /', $widgets[0]->toHtml('dplan')) === 1);
 check('taille choisie, bornée', strpos($html, 'width: 500px !important; height: 3000px !important;') !== false && strpos($html, 'epSized epFixed') !== false);
 check('taille vide ou incorrecte : automatique', strpos($custom('full', '', '', 'x;}'), 'px !important') === false);
 check('élément décoché : bouton absent de la page', strpos($html, '"hidden":["b_unlock","mileage"]') !== false && strpos($html, '"unlock":') === false && strpos($html, '"lock":') !== false);
