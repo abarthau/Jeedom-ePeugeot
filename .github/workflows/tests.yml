@@ -4,8 +4,9 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # fournit encore Python 3.9
     strategy:
+      fail-fast: false
       matrix:
         include:
           - {python: '3.9', php: '7.4'}   # Debian 11
