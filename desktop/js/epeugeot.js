@@ -14,7 +14,7 @@ $("#table_cmd").sortable({
 
 /* Appelée par Jeedom à l'ouverture d'un équipement : le compte de recharge n'a pas les réglages d'un véhicule */
 function printEqLogic(_eqLogic) {
-  var isService = _eqLogic.logicalId == 'evcnet'
+  var isService = epeugeotIsAccount = _eqLogic.logicalId == 'evcnet'
   var isWidget = String(_eqLogic.logicalId).indexOf('widget-') === 0
   $('.epVehicle').toggle(!isService && !isWidget)
   $('.epService').toggle(isService)
@@ -27,12 +27,13 @@ function printEqLogic(_eqLogic) {
   }
 }
 
+var epeugeotIsAccount = false
 var epeugeotWidgetId = null
 var epeugeotPreviewCall = 0
 
 /* Aperçu du widget avec les vraies valeurs du véhicule. Ses boutons sont sans effet. */
 function epeugeotPreview(_type, _vehicle, _text, _view) {
-  $('#div_epeugeotView').toggle(_type == 'car' || _type == 'strip')
+  $('#div_epeugeotView').toggle(['car', 'strip', 'full'].indexOf(_type) >= 0)
   var call = ++epeugeotPreviewCall
   epeugeotAjax({ action: 'previewWidget', id: epeugeotWidgetId, type: _type, vehicle: _vehicle, text: _text, view: _view }, function (_html) {
     if (call != epeugeotPreviewCall) return
@@ -91,6 +92,7 @@ function addCmdToTable(_cmd) {
   tr += '<span class="input-group-btn"><a class="cmdAction btn btn-sm btn-default" data-l1key="chooseIcon" title="{{Choisir une icône}}"><i class="fas fa-icons"></i></a></span>'
   tr += '<span class="cmdAttr input-group-addon roundedRight" data-l1key="display" data-l2key="icon" style="font-size:19px;padding:0 5px 0 0!important;"></span>'
   tr += '</div>'
+  tr += '<div class="epHelp" style="margin-top:4px;font-size:12px;opacity:.8;white-space:normal;"></div>'
   tr += '<select class="cmdAttr form-control input-sm" data-l1key="value" style="display:none;margin-top:5px;" title="{{Commande info liée}}">'
   tr += '<option value="">{{Aucune}}</option>'
   tr += '</select>'
@@ -121,6 +123,8 @@ function addCmdToTable(_cmd) {
   tr += '</tr>'
   $('#table_cmd tbody').append(tr)
   var tr = $('#table_cmd tbody tr').last()
+  // « refresh » existe aussi sur le compte de recharge, qui n'a que cette action
+  tr.find('.epHelp').text(epeugeotIsAccount && _cmd.logicalId == 'refresh' ? '{{Relève tout de suite vos recharges sur le site.}}' : epeugeotHelps[init(_cmd.logicalId)] || '')
   jeedom.eqLogic.buildSelectCmd({
     id: $('.eqLogicAttr[data-l1key=id]').value(),
     filter: { type: 'info' },

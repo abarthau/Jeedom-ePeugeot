@@ -61,7 +61,21 @@ Le panneau affiche la carte des trajets, la liste des trajets et des recharges, 
 
 Un service choisi à la main dans le panneau n'est jamais changé.
 
-**Avant l'installation**, le plugin calcule un total par mois, signalé par « ≈ » : énergie consommée par les trajets, moins énergie délivrée par les services. Ce calcul ne voit pas la climatisation à l'arrêt ni une recharge payée par un autre moyen. Il utilise votre prix actuel, et la part d'heures creuses des recharges déjà vues à la maison ; tant qu'il n'y en a aucune, le prix des heures pleines. Il demande que Peugeot fournisse l'historique des trajets et que le compte de recharge ait été relevé.
+### Compléter un mois
+
+![Compléter un mois](../images/month-entry.png)
+
+Sous le tableau **Par mois**, un administrateur peut saisir ce que le plugin n'a pas pu récupérer, jusqu'à dix ans en arrière. Le crayon d'une ligne ouvre directement le bon mois.
+
+- Une valeur saisie remplace celle du mois. Une case vide garde la valeur calculée, affichée en gris.
+- Un crayon signale chaque valeur saisie. **Revenir aux valeurs calculées** les efface toutes pour ce mois.
+- Si vous donnez les kWh sans le coût, il est calculé avec vos tarifs actuels.
+- Seuls les mois terminés sont modifiables. Les bilans de l'année et les graphiques sont mis à jour.
+- Ces valeurs sont conservées même si vous limitez la durée de l'historique.
+
+### Mois d'avant l'installation
+
+Le plugin calcule un total par mois, signalé par « ≈ » : énergie consommée par les trajets, moins énergie délivrée par les services. Ce calcul ne voit pas la climatisation à l'arrêt ni une recharge payée par un autre moyen. Il utilise votre prix actuel, et la part d'heures creuses des recharges déjà vues à la maison ; tant qu'il n'y en a aucune, le prix des heures pleines. Il demande que Peugeot fournisse l'historique des trajets et que le compte de recharge ait été relevé.
 
 ### Graphiques
 
@@ -120,6 +134,8 @@ Exportez vos recharges en CSV depuis le site du service, puis ajoutez le fichier
 
 ## Commandes
 
+**[À quoi sert chaque commande](commandes.md)** : l'explication de toutes les infos et actions. Le même texte est dans le plugin, sous le nom de chaque commande : ouvrez votre véhicule, puis l'onglet **Commandes**.
+
 Les informations apparaissent à la première valeur reçue : un véhicule qui n'a pas une donnée n'a pas la commande. Certaines sont masquées par défaut.
 
 Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en les faisant glisser dans l'onglet **Commandes**, puis en sauvegardant : une nouvelle commande se place à la suite de son thème sans toucher au reste.
@@ -144,15 +160,19 @@ La limite de charge dépend des lectures : la charge peut dépasser le niveau ch
 
 ### Widgets pour les Designs
 
-![Les six widgets en action](../images/widgets.gif)
+![Six des widgets en action](../images/widgets.gif)
 
 1. Dans la page du plugin, cliquez sur **Ajouter un widget**. Ses réglages s'ouvrent.
-2. Choisissez le **widget à afficher** : jauge batterie, charge, climatisation, coût du mois, silhouette ou bandeau compact. L'aperçu se met à jour aussitôt.
-3. Pour la silhouette et le bandeau, choisissez l'**image de la voiture** : les photos fournies par Peugeot, sous plusieurs angles, ou le dessin du plugin. Si une seule photo est proposée, cliquez une fois sur **Synchroniser** dans la page du plugin.
+2. Choisissez le **widget à afficher** : jauge batterie, charge, climatisation, coût du mois, silhouette, bandeau compact ou complet. L'aperçu se met à jour aussitôt.
+3. Pour la silhouette, le bandeau et le widget complet, choisissez l'**image de la voiture** : les photos fournies par Peugeot, sous plusieurs angles, ou le dessin du plugin. Si une seule photo est proposée, cliquez une fois sur **Synchroniser** dans la page du plugin.
 4. Choisissez la couleur du texte selon le fond de votre Design, puis sauvegardez.
 5. Dans votre Design, passez en mode édition, puis clic droit > **Ajouter équipement**, et choisissez le widget. Il est dans le même objet que le véhicule.
 
 ![Choix du widget](../images/widget-choice.gif)
+
+Le widget **Complet** réunit presque toutes les infos et commandes. Il n'affiche que ce que votre véhicule fournit, et jamais la position exacte. Pour en retirer un bouton, décochez **Afficher** sur la commande du véhicule ; pour ajouter le klaxon ou l'heure de charge différée, cochez-la.
+
+![Le widget complet](../images/widget-full.png)
 
 Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. Pour l'agrandir, réglez sa taille ou son zoom dans les paramètres d'affichage du Design.
 

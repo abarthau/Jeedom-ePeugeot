@@ -24,7 +24,7 @@
 - **Coût des recharges** : domicile avec heures creuses, services publics, relevé automatique des comptes EVC-net (Electro-Mob...) et import CSV.
 - **Équipement pour le compte de recharge** : recharge en cours, dernière recharge, énergie et coût du mois et de l'année.
 - **Tuile dédiée** : photo, niveau, état de la charge, boutons, limite de charge et arrêt en fin d'heures creuses.
-- **Widgets pour les Designs** : six modèles à fond transparent, avec les photos Peugeot du véhicule.
+- **Widgets pour les Designs** : sept modèles à fond transparent, du simple bandeau au widget complet, avec les photos Peugeot du véhicule.
 
 Seules les informations réellement fournies par le véhicule sont créées.
 
@@ -34,9 +34,11 @@ Seules les informations réellement fournies par le véhicule sont créées.
 
 <p align="center"><img src="docs/images/tile.gif" alt="Tuile : arrêt de la charge en fin d'heures creuses, climatisation et batterie qui se remplit"></p>
 
-### Six widgets transparents pour les Designs
+### Des widgets transparents pour les Designs
 
 <p align="center"><img src="docs/images/widgets.gif" alt="Jauge batterie, charge, climatisation, coût du mois, silhouette et bandeau compact"></p>
+
+<p align="center"><img src="docs/images/widget-full.png" width="420" alt="Le widget complet, avec toutes les infos et commandes"></p>
 
 Le widget se choisit dans l'interface, avec un aperçu immédiat :
 

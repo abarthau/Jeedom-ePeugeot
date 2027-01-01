@@ -7,7 +7,7 @@ $count = count(epeugeot::vehicles());
 $commands = count(cmd::$all);
 $first = epeugeot::vehicles()[0];
 $types = array_keys(epeugeot::widgetTypes());
-for ($i = 0; $i < 7; $i++) {
+for ($i = 0; $i < 8; $i++) {
   epeugeot::addWidget();
 }
 $widgets = epeugeot::widgets($first->getId());
@@ -16,7 +16,7 @@ check('un modèle différent à chaque ajout', array_map(function ($_widget) {
 }, $widgets) == array_merge($types, array('gauge')));
 check('noms tous différents', count(array_unique(array_map(function ($_widget) {
   return $_widget->getName();
-}, $widgets))) == 7);
+}, $widgets))) == 8);
 check('un widget n\'est pas un véhicule', count(epeugeot::vehicles()) == $count && count(epeugeot::daemonConfig()['vehicles']) == $count);
 foreach ($widgets as $widget) {
   $widget->createCommands();

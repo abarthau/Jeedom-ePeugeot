@@ -9,6 +9,7 @@
   var data = null
   var selected = null
   var request = 0
+  var entryKeys = ['distance', 'rate', 'home_kwh', 'home', 'away_kwh', 'away']
   var style = getComputedStyle(panel)
   var colors = { trip: style.getPropertyValue('--ep-1').trim(), charge: style.getPropertyValue('--ep-2').trim() }
 
@@ -174,22 +175,29 @@
   /* --------------------------------- Affichage -------------------------------- */
 
   function display() {
-    var distance = sum(data.trips, 'distance')
+    // Mois estimés ou saisis à la main : leur part absente des listes s'ajoute aux totaux
+    var months = wholeMonths()
+    var extra = function (_key) { return months.reduce(function (total, month) { return total + month.extra[_key] }, 0) }
+    var distance = sum(data.trips, 'distance') + extra('distance')
     // Un trajet sans énergie connue fausserait la moyenne
     var measured = data.trips.filter(function (trip) { return trip.energy !== null && trip.distance > 0 })
     var done = data.charges.filter(function (charge) { return charge.end_ts !== null })
     var atHome = done.filter(function (charge) { return charge.service == 'home' })
     var guessed = guesses()
-    var homeCost = sum(atHome, 'cost') + sum(guessed, 'guess')
-    var homeEnergy = sum(atHome, 'paid') + sum(guessed, 'guess_kwh')
-    var cost = sum(done, 'cost') + sum(guessed, 'guess')
-    var energy = sum(done, 'paid') + sum(guessed, 'guess_kwh')
-    var unpriced = done.filter(function (charge) { return charge.cost === null }).length + guessed.filter(function (month) { return month.unpriced > 0 && !month.guess }).length
+    var homeCost = sum(atHome, 'cost') + extra('home')
+    var homeEnergy = sum(atHome, 'paid') + extra('home_kwh')
+    var cost = sum(done, 'cost') + extra('home') + extra('away')
+    var energy = sum(done, 'paid') + extra('home_kwh') + extra('away_kwh')
+    var entered = months.some(function (month) { return Object.keys(month.manual).length > 0 })
+    var unpriced = sum(months, 'unpriced') + done.filter(function (charge) {
+      var name = day(new Date(charge.start_ts * 1000)).substring(0, 7)
+      return charge.cost === null && !months.some(function (month) { return month.month == name })
+    }).length
     byId('tiles').textContent = ''
     ;[
-      [number(distance, 0) + ' km', data.trips.length + ' {{trajet(s)}}'],
-      [number(sum(measured, 'energy') / sum(measured, 'distance') * 100, 1), '{{kWh aux 100 km}}'],
-      [number(energy, 1) + ' kWh', '{{rechargés}} · ' + done.length + ' {{recharge(s)}}' + (guessed.length ? ' + {{estimation}}' : '')],
+      [number(distance, 0) + ' km', data.trips.length + ' {{trajet(s)}}' + (entered ? ' + {{saisie}}' : '')],
+      [number((sum(measured, 'energy') + extra('used')) / (sum(measured, 'distance') + extra('measured')) * 100, 1), '{{kWh aux 100 km}}'],
+      [number(energy, 1) + ' kWh', '{{rechargés}} · ' + done.length + ' {{recharge(s)}}' + (guessed.length ? ' + {{estimation}}' : '') + (entered ? ' + {{saisie}}' : '')],
       [number(homeCost, 2) + ' €', '{{à la maison}} · ' + number(homeEnergy, 1) + ' kWh'],
       [number(cost - homeCost, 2) + ' €', '{{services de recharge}} · ' + number(energy - homeEnergy, 1) + ' kWh'],
       [number(cost, 2) + ' €', unpriced ? unpriced + ' {{recharge(s) sans prix}}' : '{{coût total}}'],
@@ -205,13 +213,18 @@
     drawMap()
   }
 
-  /** Mois reconstitués entièrement compris dans la période choisie. */
-  function guesses() {
+  /** Mois entièrement compris dans la période choisie. */
+  function wholeMonths() {
     var today = day(new Date())
     return data.months.filter(function (month) {
       var end = month.month + '-' + String(new Date(month.month.substring(0, 4), Number(month.month.substring(5)), 0).getDate())
-      return month.guess_kwh > 0 && byId('from').value <= month.month + '-01' && (byId('to').value >= end || byId('to').value >= today)
+      return byId('from').value <= month.month + '-01' && (byId('to').value >= end || byId('to').value >= today)
     })
+  }
+
+  /** Parmi eux, ceux dont les recharges à la maison sont calculées d'après les trajets. */
+  function guesses() {
+    return wholeMonths().filter(function (month) { return month.guess_kwh > 0 })
   }
 
   function displayTrips() {
@@ -339,10 +352,11 @@
     var years = {}
     data.months.forEach(function (month) {
       var year = years[month.month.substring(0, 4)] = years[month.month.substring(0, 4)] || {}
-      Object.keys(month).forEach(function (key) { if (key != 'month') year[key] = (year[key] || 0) + month[key] })
+      Object.keys(month).forEach(function (key) { if (typeof month[key] == 'number') year[key] = (year[key] || 0) + month[key] })
     })
     balance('years', Object.keys(years).sort().map(function (year) { return [year, years[year]] }))
     balance('months', data.months.map(function (month) { return [monthName(month.month), month] }))
+    if (isAdmin) displayEntry()
   }
 
   /** Bilans, du plus récent au plus ancien. « ≈ » : une partie est calculée d'après les trajets. */
@@ -351,19 +365,98 @@
     body.textContent = ''
     _rows.reverse().forEach(function (item) {
       var values = item[1]
-      if (!values.distance && !values.paid) return
       var total = values.home + values.away
+      if (!values.distance && !values.paid && !total) return
+      var manual = values.manual || {}
       var about = values.guess_kwh > 0 ? '≈ ' : ''
+      var aboutCost = manual.home === undefined ? about : ''
       var row = body.appendChild(element('tr'))
       row.appendChild(element('td', item[0]))
       ;[
-        number(values.distance, 0), values.distance > 0 && values.used > 0 ? number(values.used / values.distance * 100, 1) : '–',
-        about + number(values.home_kwh, 1), about + number(values.home, 2), number(values.away_kwh, 1), number(values.away, 2),
-        about + number(total, 2) + (values.unpriced ? ' *' : ''), values.distance > 0 ? number(total / values.distance * 100, 2) : '–'
-      ].forEach(function (text) { row.appendChild(element('td', text, 'epNum')) })
+        number(values.distance, 0), values.measured > 0 && values.used > 0 ? number(values.used / values.measured * 100, 1) : '–',
+        about + number(values.home_kwh, 1), aboutCost + number(values.home, 2), number(values.away_kwh, 1), number(values.away, 2),
+        aboutCost + number(total, 2) + (values.unpriced ? ' *' : ''), values.distance > 0 ? number(total / values.distance * 100, 2) : '–'
+      ].forEach(function (text, index) {
+        var cell = row.appendChild(element('td', text, 'epNum'))
+        if (manual[entryKeys[index]] === undefined) return
+        cell.title = '{{Saisi à la main}}'
+        cell.appendChild(element('i', null, 'fas fa-pencil-alt epMark'))
+      })
+      if (isAdmin && _id == 'months') {
+        var last = row.appendChild(element('td'))
+        if (values.month < currentMonth()) {
+          var change = last.appendChild(element('a', null, 'btn btn-xs btn-default'))
+          change.title = '{{Modifier ce mois}}'
+          change.appendChild(element('i', null, 'fas fa-pencil-alt'))
+          change.addEventListener('click', function () {
+            chooseEntry(values.month)
+            byId('entry').scrollIntoView({ block: 'center' })
+            byId('entry').querySelector('input').focus()
+          })
+        }
+      }
       if (values.unpriced) row.title = '* ' + values.unpriced + ' {{recharge(s) sans prix}}'
     })
-    if (body.children.length == 0) empty(body, 9, '{{Les bilans apparaîtront avec les premiers trajets.}}')
+    if (body.children.length == 0) empty(body, 10, '{{Les bilans apparaîtront avec les premiers trajets.}}')
+  }
+
+  /* ------------------------------ Saisie d'un mois ----------------------------- */
+
+  function currentMonth() {
+    return day(new Date()).substring(0, 7)
+  }
+
+  function chooseEntry(_month) {
+    byId('entryYear').value = _month.substring(0, 4)
+    byId('entryMonth').value = _month.substring(5)
+    fillEntry()
+  }
+
+  function entryInputs() {
+    return Array.from(byId('entry').querySelectorAll('input'))
+  }
+
+  function plain(_value) {
+    return String(_value).replace('.', ',')
+  }
+
+  /** Valeurs déjà saisies dans les cases, valeurs calculées en gris. */
+  function fillEntry() {
+    var name = byId('entryYear').value + '-' + byId('entryMonth').value
+    var month = data.months.filter(function (item) { return item.month == name })[0]
+    var manual = month ? month.manual : {}
+    var entered = Object.keys(manual).length > 0
+    entryInputs().forEach(function (input) {
+      var key = input.dataset.key
+      var auto = 0
+      if (entered) auto = month.auto[key]
+      else if (month) auto = key == 'rate' ? (month.measured > 0 ? Math.round(month.used / month.measured * 10000) / 100 : 0) : month[key]
+      input.value = manual[key] === undefined ? '' : plain(manual[key])
+      input.placeholder = auto ? plain(auto) : '–'
+    })
+    byId('entryClear').style.display = entered ? '' : 'none'
+  }
+
+  function displayEntry() {
+    if (byId('entryMonth').options.length == 0) {
+      for (var index = 1; index <= 12; index++) {
+        byId('entryMonth').appendChild(new Option(new Date(2000, index - 1, 15).toLocaleDateString('fr-FR', { month: 'long' }), String(index).padStart(2, '0')))
+      }
+      var now = new Date()
+      for (var year = now.getFullYear(); year >= now.getFullYear() - 9; year--) byId('entryYear').appendChild(new Option(year, year))
+      chooseEntry(day(new Date(now.getFullYear(), now.getMonth() - 1, 15)).substring(0, 7))
+    } else {
+      fillEntry()
+    }
+  }
+
+  function saveEntry(_clear) {
+    var values = { action: 'month', month: byId('entryYear').value + '-' + byId('entryMonth').value }
+    entryInputs().forEach(function (input) { values[input.dataset.key] = _clear ? '' : input.value.trim() })
+    call(values, function () {
+      $.fn.showAlert({ message: _clear ? '{{Valeurs calculées rétablies}}' : '{{Mois enregistré}}', level: 'success' })
+      load()
+    })
   }
 
   /* ---------------------------------- Actions --------------------------------- */
@@ -373,6 +466,13 @@
   byId('from').addEventListener('change', load)
   byId('to').addEventListener('change', load)
   if (isAdmin) {
+    byId('entryMonth').addEventListener('change', fillEntry)
+    byId('entryYear').addEventListener('change', fillEntry)
+    byId('entryClear').addEventListener('click', function () { saveEntry(true) })
+    byId('entry').addEventListener('submit', function (event) {
+      event.preventDefault()
+      saveEntry(false)
+    })
     byId('csv').addEventListener('change', function () {
       var file = this.files[0]
       if (!file) return

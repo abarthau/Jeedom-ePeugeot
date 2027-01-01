@@ -13,6 +13,7 @@ foreach (epeugeot::themes() as $theme => $logicalIds) {
 	$themes += array_fill_keys($logicalIds, __($theme, __FILE__));
 }
 sendVarToJS('epeugeotThemes', $themes);
+sendVarToJS('epeugeotHelps', epeugeot::helps());
 $eqLogics = eqLogic::byType($plugin->getId());
 ?>
 
@@ -285,6 +286,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 
 			<!-- Onglet des commandes de l'équipement -->
 			<div role="tabpanel" class="tab-pane" id="commandtab">
+				<div class="help-block">{{Une info donne une valeur, une action envoie un ordre. 1 veut dire oui, 0 veut dire non. L'explication de chaque commande est sous son nom, même si vous l'avez renommée.}}</div>
 				<div class="table-responsive">
 					<table id="table_cmd" class="table table-bordered table-condensed">
 						<thead>

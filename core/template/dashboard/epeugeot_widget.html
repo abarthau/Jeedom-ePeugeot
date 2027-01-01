@@ -35,6 +35,22 @@
     .epwKey { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
     .epwCar { display: block; width: 100%; max-height: 220px; margin: 0 auto 6px; object-fit: contain; }
     .epwStrip .epwCar { flex: none; width: 76px; max-height: 60px; margin: 0; }
+    .epwHead { display: flex; align-items: center; gap: 12px; }
+    .epwHead .epwCar { flex: 1 1 0; min-width: 0; max-width: 190px; max-height: 120px; margin: 0; }
+    .epwHead > div { flex: 1 1 0; }
+    .epwButtons { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 6px; margin: 8px 0; }
+    .epwButtons .epwBtn { padding: 7px 3px; font-size: 13px; }
+    .epwLimit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; font-size: 13px; font-weight: normal; }
+    .epwLimit input[type=range] { flex: 1; width: auto; min-width: 50px; margin: 0; }
+    .epwLimit input[type=time] { width: 96px; padding: 2px 4px; border: 1px solid rgba(150, 150, 150, .6); border-radius: 6px; background: transparent; color: inherit; font-size: 13px; }
+    .epText-light .epwLimit input[type=time] { color-scheme: dark; }
+    .epwInfos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 18px; margin-top: 8px; font-size: 13px; }
+    .epwInfos b { display: block; border-bottom: 1px solid rgba(150, 150, 150, .5); font-size: 14px; }
+    .epwInfos .epwRow { align-items: baseline; }
+    .epwInfos .epwRow > span:first-child { flex: none; }
+    .epwInfos .epwRow > span:last-child { min-width: 0; text-align: right; white-space: normal; }
+    .epwWarn { color: #ffb04d; }
+    .epText-dark .epwWarn, body:not([data-theme*="Dark"]) .epText-theme .epwWarn { color: #a34a00; }
     /* Voiture noire sur fond sombre : un liseré clair la détache */
     .epText-light .epwCar { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px rgba(255, 255, 255, .9)); }
   </style>
@@ -61,7 +77,12 @@
           + '<div class="epwRow epwSmall epwKeys"><span><span class="epwKey epwHome"></span>{{Maison}} <span data-ep="homeCost"></span></span><span><span class="epwKey epwAway"></span>{{Services}} <span data-ep="awayCost"></span></span></div>',
         car: car + '<div class="epwRow"><span><i data-ep="lockIcon"></i> <span data-ep="lock"></span></span><span><i data-ep="placeIcon"></i> <span data-ep="place"></span></span></div>'
           + bar + '<div class="epwRow"><span data-ep="level"></span><span data-ep="range"></span></div>',
-        strip: '<div class="epwRow epwStrip">' + car + '<b data-ep="level"></b><span data-ep="range"></span><i class="fas fa-bolt" data-ep="bolt"></i><i data-ep="lockIcon"></i></div>'
+        strip: '<div class="epwRow epwStrip">' + car + '<b data-ep="level"></b><span data-ep="range"></span><i class="fas fa-bolt" data-ep="bolt"></i><i data-ep="lockIcon"></i></div>',
+        full: '<div class="epwHead">' + car + '<div><div class="epwBig" data-ep="level"></div><div data-ep="range"></div><div class="epwSmall"><i class="fas fa-bolt" data-ep="bolt"></i> <span data-ep="state"></span></div></div></div>'
+          + bar + '<div class="epwButtons"></div>'
+          + '<label class="epwLimit" data-ep="limit"><span>{{Limite de charge}}</span><input type="range" min="50" max="100" step="5"><span data-ep="limitText"></span></label>'
+          + '<div class="epwLimit" data-ep="timer"><span>{{Charge différée à}}</span><input type="time" aria-label="{{Heure de charge différée}}"><button type="button" class="epwBtn">{{Envoyer}}</button></div>'
+          + '<label class="epwStop"><input type="checkbox"><span></span></label><div class="epwInfos"></div><div class="epwSmall epwFoot"></div>'
       }
 
       function has(_name) {
@@ -101,6 +122,125 @@
 
       function euros(_value) {
         return _value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
+      }
+
+      function measure(_name, _unit, _digits) {
+        return has(_name) ? Number(value(_name)).toLocaleString('fr-FR', { maximumFractionDigits: _digits || 0 }) + ' ' + _unit : ''
+      }
+
+      function minutes(_value) {
+        var total = Math.round(Number(_value))
+        return total < 60 ? total + ' min' : Math.floor(total / 60) + ' h ' + String(total % 60).padStart(2, '0')
+      }
+
+      /** Un thème du widget complet : seules les informations connues sont affichées. */
+      function section(_title, _lines) {
+        var lines = _lines.filter(function(_line) { return _line[1] !== '' })
+        if (lines.length == 0) return
+        var block = body.querySelector('.epwInfos').appendChild(document.createElement('div'))
+        block.appendChild(document.createElement('b')).textContent = _title
+        lines.forEach(function(_line) {
+          var row = block.appendChild(document.createElement('div'))
+          row.className = 'epwRow' + (_line[2] ? ' epwWarn' : '')
+          row.appendChild(document.createElement('span')).textContent = _line[0]
+          row.appendChild(document.createElement('span')).textContent = _line[1]
+        })
+      }
+
+      function command(_name, _icon, _label, _on) {
+        if (!actions[_name]) return
+        var element = body.querySelector('.epwButtons').appendChild(document.createElement('button'))
+        element.type = 'button'
+        element.className = 'epwBtn' + (_on ? ' epwOn' : '')
+        element.dataset.action = _name
+        element.appendChild(document.createElement('i')).className = 'fas ' + _icon
+        element.appendChild(document.createTextNode(' ' + _label))
+        element.onclick = function() { jeedom.cmd.execute({ id: actions[_name] }) }
+      }
+
+      function displayFull() {
+        var focused = document.activeElement && body.contains(document.activeElement) ? document.activeElement.dataset.action : null
+        body.querySelector('.epwButtons').textContent = ''
+        if (on('charging')) command('charge_stop', 'fa-bolt', '{{Arrêter charge}}', true)
+        else command('charge_start', 'fa-bolt', '{{Charger}}', false)
+        if (on('precond')) command('precond_stop', 'fa-fan', '{{Arrêter clim}}', true)
+        else command('precond_start', 'fa-fan', '{{Climatiser}}', false)
+        command('lock', 'fa-lock', '{{Verrouiller}}', false)
+        command('unlock', 'fa-lock-open', '{{Déverrouiller}}', false)
+        command('lights', 'fa-lightbulb', '{{Feux}}', false)
+        command('horn', 'fa-bullhorn', '{{Klaxon}}', false)
+        command('wakeup', 'fa-bell', '{{Réveiller}}', false)
+        command('refresh', 'fa-sync', '{{Actualiser}}', false)
+        if (focused && body.querySelector('[data-action="' + focused + '"]')) body.querySelector('[data-action="' + focused + '"]').focus()
+
+        var limit = Number(value('charge_limit')) || 100
+        var slider = find('limit').querySelector('input')
+        find('limit').hidden = !actions.charge_limit_set
+        if (!slider.matches(':active')) {
+          slider.value = limit
+          text('limitText', limit < 100 ? limit + ' %' : '{{aucune}}')
+        }
+        find('timer').hidden = !actions.charge_start_time_set
+        var time = find('timer').querySelector('input')
+        if (!time.matches(':focus') && /^\d\d:\d\d$/.test(value('charge_start_time'))) time.value = value('charge_start_time')
+
+        var open = []
+        if (on('door_driver')) open.push('{{conducteur}}')
+        if (on('door_passenger')) open.push('{{passager}}')
+        if (on('door_rear_left')) open.push('{{arrière gauche}}')
+        if (on('door_rear_right')) open.push('{{arrière droite}}')
+        if (on('door_trunk')) open.push('{{coffre}}')
+        if (on('door_rear_window')) open.push('{{lunette}}')
+        if (on('door_roof_window')) open.push('{{toit}}')
+        var opened = Number(value('doors_open')) > 0
+        var alerts = Number(value('alerts')) > 0
+        body.querySelector('.epwInfos').textContent = ''
+        section('{{Charge}}', [
+          ['{{Prise}}', has('plugged') ? (on('plugged') ? '{{Branchée}}' : '{{Non branchée}}') : ''],
+          ['{{État}}', value('charging_status')],
+          ['{{Vitesse}}', on('charging') ? measure('charging_rate', 'km/h') : ''],
+          ['{{Temps restant}}', on('charging') && Number(value('charging_remaining')) > 0 ? minutes(value('charging_remaining')) : ''],
+          ['{{Départ différé}}', value('charge_start_time')],
+          ['{{Dernière recharge}}', [measure('last_charge_energy', 'kWh', 1), has('last_charge_cost') ? euros(Number(value('last_charge_cost'))) : ''].filter(Boolean).join(' · ')]
+        ])
+        section('{{Batterie}}', [
+          ['{{Énergie}}', measure('battery_energy', 'kWh', 1)],
+          ['{{Santé}}', measure('battery_soh', '%')],
+          ['{{Batterie 12 V}}', measure('battery_12v', '%')]
+        ])
+        section('{{Climatisation}}', [
+          ['{{État}}', has('precond') ? (on('precond') ? '{{En marche}}' : '{{Arrêtée}}') : ''],
+          ['{{Dehors}}', measure('outside_temp', '°C', 1)]
+        ])
+        section('{{Portes}}', [
+          ['{{Véhicule}}', has('locked') ? (on('locked') ? '{{Verrouillé}}' : '{{Déverrouillé}}') : ''],
+          ['{{Ouvertures}}', has('doors_open') ? (opened ? open.join(', ') || value('doors_open') + ' {{ouverte(s)}}' : '{{Tout est fermé}}') : '', opened],
+          ['{{Alarme}}', has('alarm') ? (on('alarm') ? '{{Active}}' : '{{Inactive}}') : '']
+        ])
+        section('{{Conduite}}', [
+          ['{{Contact}}', has('ignition') ? (on('ignition') ? '{{Mis}}' : '{{Coupé}}') : ''],
+          ['{{Vitesse}}', on('moving') ? measure('speed', 'km/h') : ''],
+          ['{{Lieu}}', has('at_home') ? (on('at_home') ? '{{À la maison}}' : '{{À}} ' + measure('home_distance', 'km', 1)) : ''],
+          ['{{Compteur}}', measure('mileage', 'km')],
+          ['{{Ce mois}}', measure('month_distance', 'km')],
+          ['{{Dernier trajet}}', [measure('trip_distance', 'km', 1), has('trip_duration') ? minutes(value('trip_duration')) : ''].filter(Boolean).join(' · ')],
+          ['{{Consommation}}', measure('trip_consumption', 'kWh/100', 1)]
+        ])
+        section('{{Coûts}}', [
+          ['{{Ce mois}}', has('month_cost') ? euros(Number(value('month_cost'))) : ''],
+          ['{{dont maison}}', [has('month_home_cost') ? euros(Number(value('month_home_cost'))) : '', measure('month_home_energy', 'kWh', 1)].filter(Boolean).join(' · ')],
+          ['{{Cette année}}', has('year_cost') ? euros(Number(value('year_cost'))) : ''],
+          ['{{dont maison}}', has('year_home_cost') ? euros(Number(value('year_home_cost'))) : '']
+        ])
+        section('{{Entretien}}', [
+          ['{{Alertes}}', has('alerts') ? (alerts ? value('alerts_list') || value('alerts') : '{{Aucune}}') : '', alerts],
+          ['{{Prochain}}', [measure('maintenance_km', 'km'), measure('maintenance_days', '{{jours}}')].filter(Boolean).join(' · ')]
+        ])
+        var foot = []
+        if (has('command_status')) foot.push('{{Dernière commande}} : ' + value('command_status'))
+        if (has('updated_at')) foot.push('{{Données du}} ' + value('updated_at'))
+        if (has('online') && !on('online')) foot.push('{{Peugeot injoignable}}')
+        body.querySelector('.epwFoot').textContent = foot.join(' · ')
       }
 
       function display() {
@@ -161,6 +301,17 @@
         text('lock', !has('locked') ? '' : on('locked') ? '{{Verrouillée}}' : '{{Déverrouillée}}')
         icon('placeIcon', !has('at_home') ? '' : on('at_home') ? 'fa-home' : 'fa-map-marker-alt')
         text('place', !has('at_home') ? '' : on('at_home') ? '{{À la maison}}' : '{{À}} ' + Number(value('home_distance')).toLocaleString('fr-FR') + ' km')
+        if (data.type == 'full') displayFull()
+      }
+
+      function prepareFull() {
+        var slider = find('limit').querySelector('input')
+        slider.addEventListener('input', function() { text('limitText', this.value + ' %') })
+        slider.addEventListener('change', function() { jeedom.cmd.execute({ id: actions.charge_limit_set, value: { slider: this.value } }) })
+        find('timer').querySelector('button').addEventListener('click', function() {
+          var time = find('timer').querySelector('input').value
+          if (time) jeedom.cmd.execute({ id: actions.charge_start_time_set, value: { title: '', message: time } })
+        })
       }
 
       if (!data.found) {
@@ -209,6 +360,7 @@
           setTimeout(display, 4000) // en cas de refus, la case revient à l'état réel
         })
       }
+      if (data.type == 'full') prepareFull()
       display()
     })()
   </script>

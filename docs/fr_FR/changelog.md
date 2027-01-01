@@ -2,6 +2,9 @@
 
 ## 1.3.1
 
+- Panneau : **Compléter un mois** permet de saisir les km, les kWh et les coûts d'un mois passé que le plugin n'a pas pu récupérer.
+- Nouveau widget **Complet** pour les Designs : presque toutes les infos et commandes du véhicule.
+- Chaque commande est expliquée sous son nom, dans l'onglet **Commandes**, et dans la [documentation](commandes.md).
 - Le prix du kWh est partout indiqué (TTC).
 - Sécurité : Jeedom ne remet les accès Peugeot et Electro-Mob qu'au démon, sur la même machine (réseau privé sous Docker) et avec la clé du plugin. La clé personnelle d'un utilisateur est refusée.
 - Sécurité : la clé du plugin ne passe plus dans l'adresse des requêtes, donc plus dans les journaux du serveur web.

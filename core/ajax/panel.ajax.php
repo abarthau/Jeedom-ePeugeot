@@ -59,6 +59,12 @@ try {
     ajax::success();
   }
 
+  if (init('action') == 'month') {
+    epeugeotHistory::editMonth($id, (string) init('month'), $_POST);
+    $eqLogic->storeValues(epeugeotHistory::totals($id));
+    ajax::success();
+  }
+
   if (init('action') == 'import') {
     $service = init('service');
     if (!array_key_exists($service, epeugeotHistory::tariffs())) {

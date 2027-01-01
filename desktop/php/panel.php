@@ -56,6 +56,11 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epKey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; }
   #ep_panel .epKind { opacity: .75; font-size: 11px; }
   #ep_panel .epEmpty { padding: 14px; opacity: .75; white-space: normal; }
+  #ep_panel .epEntry { margin-top: 12px; }
+  #ep_panel .epEntry b { font-size: 15px; }
+  #ep_panel .epFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 10px 0; }
+  #ep_panel .epFields label { font-weight: normal; margin: 0; }
+  #ep_panel .epMark { font-size: 10px; opacity: .7; margin-left: 4px; }
   #ep_panel td input, #ep_panel td select { height: 26px; padding: 2px 4px; }
   #ep_panel td input { width: 76px; text-align: right; display: inline-block; }
   @media (max-width: 1000px) { #ep_panel .epSplit { grid-template-columns: 1fr; } }
@@ -126,17 +131,32 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
       </div>
     </div>
     <?php
-    $heads = '<th class="epNum">km</th><th class="epNum">kWh/100</th><th class="epNum">{{Maison kWh}}</th><th class="epNum">{{Maison €}}</th><th class="epNum">{{Services kWh}}</th><th class="epNum">{{Services €}}</th><th class="epNum">{{Total €}}</th><th class="epNum">€/100 km</th></tr></thead>';
+    $heads = '<th class="epNum">km</th><th class="epNum">kWh/100</th><th class="epNum">{{Maison kWh}}</th><th class="epNum">{{Maison €}}</th><th class="epNum">{{Services kWh}}</th><th class="epNum">{{Services €}}</th><th class="epNum">{{Total €}}</th><th class="epNum">€/100 km</th>';
     foreach (array('years' => array('{{Par année}}', '{{Année}}'), 'months' => array('{{Par mois}}', '{{Mois}}')) as $table => $texts) { ?>
       <h4><i class="fas fa-calendar-alt"></i> <?php echo $texts[0]; ?></h4>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th><?php echo $texts[1]; ?></th><?php echo $heads; ?>
+          <thead><tr><th><?php echo $texts[1]; ?></th><?php echo $heads . (($isAdmin && $table == 'months') ? '<th></th>' : ''); ?></tr></thead>
           <tbody id="ep_<?php echo $table; ?>"></tbody>
         </table>
       </div>
+    <?php }
+    if ($isAdmin) { ?>
+      <form class="epCard epEntry" id="ep_entry">
+        <b>{{Compléter un mois}}</b>
+        <div>{{Une valeur saisie remplace celle du mois. Une case vide garde la valeur calculée par le plugin, affichée en gris.}}</div>
+        <div class="epFields">
+          <label>{{Mois}}<select class="form-control" id="ep_entryMonth"></select></label>
+          <label>{{Année}}<select class="form-control" id="ep_entryYear"></select></label>
+          <?php foreach (array('distance' => '{{Distance (km)}}', 'rate' => 'kWh/100 km', 'home_kwh' => '{{Maison (kWh)}}', 'home' => '{{Maison (€)}}', 'away_kwh' => '{{Services (kWh)}}', 'away' => '{{Services (€)}}') as $key => $label) { ?>
+            <label><?php echo $label; ?><input class="form-control" inputmode="decimal" autocomplete="off" data-key="<?php echo $key; ?>"></label>
+          <?php } ?>
+        </div>
+        <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> {{Enregistrer ce mois}}</button>
+        <a class="btn btn-default btn-sm" id="ep_entryClear"><i class="fas fa-undo"></i> {{Revenir aux valeurs calculées}}</a>
+      </form>
     <?php } ?>
-    <p class="epEmpty">{{« ≈ » : avant l'installation du plugin, les recharges à la maison sont calculées d'après les trajets : énergie consommée, moins recharges des services. « * » : il manque un prix.}}</p>
+    <p class="epEmpty">{{Crayon : valeur saisie à la main.}} {{« ≈ » : avant l'installation du plugin, les recharges à la maison sont calculées d'après les trajets : énergie consommée, moins recharges des services. « * » : il manque un prix.}}</p>
   <?php } ?>
 </div>
 <?php

@@ -12,6 +12,10 @@ class epeugeotHistory {
   const RESUME = 1800;
   /** Tolérance entre les horloges du véhicule et de la borne */
   const MARGIN = 1800;
+  /** Dix ans de bilans au plus */
+  const MAX_MONTHS = 120;
+  /** Valeurs d'un mois modifiables à la main, et maximum accepté */
+  const MONTH_LIMITS = array('distance' => 50000, 'rate' => 100, 'home_kwh' => 20000, 'home' => 20000, 'away_kwh' => 20000, 'away' => 20000);
 
   /* ---------------------------------- Base ---------------------------------- */
 
@@ -36,10 +40,14 @@ class epeugeotHistory {
     self::query('CREATE TABLE IF NOT EXISTS `epeugeot_point` (
       `eqLogic_id` INT NOT NULL, `ts` INT NOT NULL, `lat` DOUBLE NOT NULL, `lon` DOUBLE NOT NULL,
       PRIMARY KEY (`eqLogic_id`, `ts`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    self::query('CREATE TABLE IF NOT EXISTS `epeugeot_month` (
+      `eqLogic_id` INT NOT NULL, `month` VARCHAR(7) NOT NULL, `distance` DOUBLE NULL, `rate` DOUBLE NULL,
+      `home_kwh` DOUBLE NULL, `home` DOUBLE NULL, `away_kwh` DOUBLE NULL, `away` DOUBLE NULL,
+      PRIMARY KEY (`eqLogic_id`, `month`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
   }
 
   public static function dropTables() {
-    foreach (array('trip', 'charge', 'point') as $name) {
+    foreach (array('trip', 'charge', 'point', 'month') as $name) {
       self::query('DROP TABLE IF EXISTS `epeugeot_' . $name . '`');
     }
   }
@@ -70,12 +78,12 @@ class epeugeotHistory {
   }
 
   public static function removeVehicle($_id) {
-    foreach (array('trip', 'charge', 'point') as $name) {
+    foreach (array('trip', 'charge', 'point', 'month') as $name) {
       self::query('DELETE FROM `epeugeot_' . $name . '` WHERE `eqLogic_id` = :id', array('id' => $_id));
     }
   }
 
-  /** Efface ce qui est plus ancien que la durée choisie. 0 : tout est conservé. */
+  /** Efface ce qui est plus ancien que la durée choisie. 0 : tout est conservé. Les bilans saisis à la main restent. */
   public static function purge() {
     $months = intval(config::byKey('historyMonths', self::PLUGIN, 0));
     if ($months <= 0) {
@@ -831,16 +839,25 @@ class epeugeotHistory {
         $from = min($from, strtotime(date('Y-m-01', $row['ts'])));
       }
     }
-    $from = max($from, strtotime(date('Y-m-01') . ' -119 months'));
+    $manual = array();
+    foreach (self::query('SELECT * FROM `epeugeot_month` WHERE `eqLogic_id` = :id', array('id' => $_id)) as $row) {
+      $manual[$row['month']] = $row;
+      $from = min($from, strtotime($row['month'] . '-01'));
+    }
+    $from = max($from, strtotime(date('Y-m-01') . ' -' . (self::MAX_MONTHS - 1) . ' months'));
     $months = array();
     for ($ts = $from; $ts <= time(); $ts = strtotime(date('Y-m-01', $ts) . ' +1 month')) {
-      $months[date('Y-m', $ts)] = array('distance' => 0, 'used' => 0, 'paid' => 0, 'home_kwh' => 0, 'away_kwh' => 0, 'home' => 0, 'away' => 0, 'guess_kwh' => 0, 'guess' => 0, 'unpriced' => 0);
+      $months[date('Y-m', $ts)] = array('distance' => 0, 'used' => 0, 'measured' => 0, 'paid' => 0, 'home_kwh' => 0, 'away_kwh' => 0, 'home' => 0, 'away' => 0, 'guess_kwh' => 0, 'guess' => 0, 'home_unpriced' => 0, 'away_unpriced' => 0);
     }
     foreach (self::trips($_id, $from, 2147483647) as $trip) {
       $month = date('Y-m', $trip['start_ts']);
       if (isset($months[$month])) {
         $months[$month]['distance'] += $trip['distance'];
-        $months[$month]['used'] += $trip['energy'];
+        if ($trip['energy'] !== null) {
+          // Un trajet sans énergie connue fausserait la consommation
+          $months[$month]['used'] += $trip['energy'];
+          $months[$month]['measured'] += $trip['distance'];
+        }
       }
     }
     foreach (self::charges($_id, $from, 2147483647) as $charge) {
@@ -850,9 +867,10 @@ class epeugeotHistory {
         $months[$month]['paid'] += $charge['paid'];
         $months[$month][$place . '_kwh'] += $charge['paid'];
         $months[$month][$place] += $charge['cost'];
-        $months[$month]['unpriced'] += $charge['cost'] === null ? 1 : 0;
+        $months[$month][$place . '_unpriced'] += $charge['cost'] === null ? 1 : 0;
       }
     }
+    $listed = $months;
     foreach (self::rebuilt($_id) as $month => $guess) {
       if (isset($months[$month])) {
         $months[$month]['guess_kwh'] = $guess['kwh'];
@@ -860,16 +878,91 @@ class epeugeotHistory {
         $months[$month]['paid'] += $guess['kwh'];
         $months[$month]['home_kwh'] += $guess['kwh'];
         $months[$month]['home'] += $guess['cost'];
-        $months[$month]['unpriced'] += $guess['cost'] === null ? 1 : 0;
+        $months[$month]['home_unpriced'] += $guess['cost'] === null ? 1 : 0;
       }
     }
     $result = array();
+    $round = function ($_value) {
+      return round($_value, 2);
+    };
     foreach ($months as $month => $values) {
-      $result[] = array('month' => $month) + array_map(function ($_value) {
-        return round($_value, 2);
-      }, $values);
+      $auto = $entered = array();
+      if (isset($manual[$month])) {
+        // Valeurs calculées : rappelées dans le formulaire de saisie
+        $auto = $values + array('rate' => $values['measured'] > 0 ? $values['used'] / $values['measured'] * 100 : 0);
+        $auto = array_map($round, array_intersect_key($auto, self::MONTH_LIMITS));
+        foreach (array_keys(self::MONTH_LIMITS) as $key) {
+          if ($manual[$month][$key] !== null) {
+            $entered[$key] = floatval($manual[$month][$key]);
+          }
+        }
+        $values = self::complete($_id, $values, $entered);
+      }
+      $values['unpriced'] = $values['home_unpriced'] + $values['away_unpriced'];
+      unset($values['home_unpriced'], $values['away_unpriced']);
+      // Part du bilan absente des listes de trajets et de recharges : estimation et saisie
+      $extra = array();
+      foreach (array('distance', 'used', 'measured', 'home_kwh', 'home', 'away_kwh', 'away') as $key) {
+        $extra[$key] = round($values[$key] - $listed[$month][$key], 2);
+      }
+      $result[] = array('month' => $month) + array_map($round, $values) + array('extra' => $extra, 'manual' => (object) $entered, 'auto' => (object) $auto);
     }
     return $result;
+  }
+
+  /** Remplace les valeurs calculées d'un mois par celles saisies à la main, et en déduit ce qui en dépend. */
+  private static function complete($_id, $_values, $_entered) {
+    $rate = isset($_entered['rate']) ? $_entered['rate'] / 100 : ($_values['measured'] > 0 ? $_values['used'] / $_values['measured'] : 0);
+    if (isset($_entered['distance']) || isset($_entered['rate'])) {
+      $_values['distance'] = isset($_entered['distance']) ? $_entered['distance'] : $_values['distance'];
+      $_values['measured'] = $rate > 0 ? $_values['distance'] : 0;
+      $_values['used'] = $rate * $_values['distance'];
+    }
+    $before = $_values['home'];
+    foreach (array('home', 'away') as $place) {
+      if (isset($_entered[$place . '_kwh'])) {
+        $_values[$place . '_kwh'] = $_entered[$place . '_kwh'];
+        // Énergie saisie sans coût : tarif de la configuration
+        $tariffs = self::tariffs();
+        $public = config::byKey('publicService', self::PLUGIN, 'electromob');
+        $price = $place == 'home' ? self::homePrice($_id) : (isset($tariffs[$public]['kwh']) ? $tariffs[$public]['kwh'] : null);
+        $_values[$place] = $_values[$place . '_kwh'] * floatval($price);
+        $_values[$place . '_unpriced'] = ($price === null && $_values[$place . '_kwh'] > 0) ? 1 : 0;
+      }
+      if (isset($_entered[$place])) {
+        $_values[$place] = $_entered[$place];
+        $_values[$place . '_unpriced'] = 0;
+      }
+    }
+    if (isset($_entered['home_kwh'])) {
+      $_values['guess_kwh'] = $_values['guess'] = 0;
+    } elseif (isset($_entered['home']) && $_values['guess_kwh'] > 0) {
+      $_values['guess'] = max(0, $_values['guess'] + $_entered['home'] - $before);
+    }
+    $_values['paid'] = $_values['home_kwh'] + $_values['away_kwh'];
+    return $_values;
+  }
+
+  /** Saisie à la main d'un mois terminé. Une case vide revient au calcul. */
+  public static function editMonth($_id, $_month, $_values) {
+    if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $_month) || $_month >= date('Y-m')) {
+      throw new Exception(__('Choisissez un mois terminé', __FILE__));
+    }
+    if ($_month < date('Y-m', strtotime(date('Y-m-01') . ' -' . (self::MAX_MONTHS - 1) . ' months'))) {
+      throw new Exception(__('Ce mois est trop ancien', __FILE__));
+    }
+    $row = array();
+    foreach (self::MONTH_LIMITS as $key => $limit) {
+      $text = str_replace(array(' ', "\xC2\xA0", "\xE2\x80\xAF", ','), array('', '', '', '.'), isset($_values[$key]) ? (string) $_values[$key] : '');
+      if ($text !== '' && (!is_numeric($text) || $text < 0 || $text > $limit)) {
+        throw new Exception(__('Valeur incorrecte', __FILE__) . ' : ' . substr(strip_tags($text), 0, 20));
+      }
+      $row[$key] = $text === '' ? null : floatval($text);
+    }
+    self::query('DELETE FROM `epeugeot_month` WHERE `eqLogic_id` = :id AND `month` = :month', array('id' => $_id, 'month' => $_month));
+    if (count(array_filter($row, 'is_float')) > 0) {
+      self::insert('month', array('eqLogic_id' => $_id, 'month' => $_month) + $row);
+    }
   }
 
   /** Informations Jeedom tirées de l'historique. */

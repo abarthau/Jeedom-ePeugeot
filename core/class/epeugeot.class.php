@@ -276,6 +276,7 @@ class epeugeot extends eqLogic {
       'cost' => __('Coût du mois', __FILE__),
       'car' => __('Silhouette', __FILE__),
       'strip' => __('Bandeau compact', __FILE__),
+      'full' => __('Complet', __FILE__),
     );
   }
 
@@ -326,7 +327,7 @@ class epeugeot extends eqLogic {
     $widget->setObject_id($vehicle->getObject_id() ?: null);
     $widget->setIsEnable(1);
     $widget->setIsVisible(0); // fait pour les Designs : pas de doublon sur le Dashboard
-    $widget->setDisplay('width', '270px');
+    $widget->setDisplay('width', $type == 'full' ? '420px' : '270px');
     $widget->setConfiguration('widgetType', $type);
     $widget->setConfiguration('widgetVehicle', $vehicle->getId());
     $widget->setConfiguration('widgetText', 'light');
@@ -367,7 +368,9 @@ class epeugeot extends eqLogic {
     $type = $this->getConfiguration('widgetType');
     $data = array('found' => false);
     if (is_object($vehicle) && $vehicle->getEqType_name() == __CLASS__ && !$vehicle->isWidget() && !$vehicle->isService() && $vehicle->hasRight('r')) {
-      $data = $vehicle->tileData(self::WIDGET_INFOS, self::WIDGET_ACTIONS);
+      // Les autres modèles ne reçoivent ni les informations ni les commandes qu'ils n'affichent pas
+      $full = $type == 'full';
+      $data = $vehicle->tileData($full ? array_merge(self::WIDGET_INFOS, self::FULL_INFOS) : self::WIDGET_INFOS, $full ? null : self::WIDGET_ACTIONS);
       $pictures = $vehicle->pictures();
       $view = $this->getConfiguration('widgetView');
       // Sans photo, le widget affiche le dessin du plugin
@@ -613,6 +616,13 @@ class epeugeot extends eqLogic {
     }
   }
 
+  public function preSave() {
+    // Le widget complet a besoin de place. Une largeur choisie par l'utilisateur est gardée
+    if ($this->isWidget() && $this->getConfiguration('widgetType') == 'full' && $this->getDisplay('width') == '270px') {
+      $this->setDisplay('width', '420px');
+    }
+  }
+
   public function postSave() {
     if ($this->isWidget()) {
       return;
@@ -781,6 +791,129 @@ class epeugeot extends eqLogic {
 
   public static function serviceActions() {
     return array('refresh' => array('Relever les recharges', 'other', array()));
+  }
+
+  /** Explication de chaque commande, affichée dans l'onglet Commandes et reprise dans docs/fr_FR/commandes.md. */
+  public static function helps() {
+    return array(
+      'battery_level' => __('Niveau de la grande batterie, celle qui fait rouler la voiture.', __FILE__),
+      'autonomy' => __('Distance que la voiture pense pouvoir encore parcourir.', __FILE__),
+      'battery_energy' => __('Énergie qui reste dans la grande batterie.', __FILE__),
+      'battery_capacity' => __('Énergie que peut contenir la grande batterie, selon Peugeot.', __FILE__),
+      'battery_soh' => __('Usure de la grande batterie : 100 % quand elle est neuve, puis la valeur baisse lentement avec les années.', __FILE__),
+      'battery_resistance' => __('Autre mesure de l\'usure de la grande batterie, donnée par Peugeot. La santé de la batterie est plus parlante.', __FILE__),
+      'battery_12v' => __('Niveau de la petite batterie, celle des portes et de l\'électronique. Trop basse, la voiture ne répond plus à distance.', __FILE__),
+      'plugged' => __('1 si le câble de charge est branché à la voiture, même si elle ne charge pas.', __FILE__),
+      'charging' => __('1 si la voiture est en train de charger.', __FILE__),
+      'charge_start' => __('Lance la charge tout de suite. Le câble doit être branché.', __FILE__),
+      'charge_stop' => __('Arrête la charge. La voiture passe en charge différée : si elle reste branchée, elle reprendra à l\'heure différée.', __FILE__),
+      'charging_status' => __('État en clair : en charge, terminée, arrêtée, inactive ou en échec.', __FILE__),
+      'charging_mode' => __('Lente sur une prise ou une borne classique, rapide sur une borne à courant continu.', __FILE__),
+      'charging_rate' => __('Kilomètres d\'autonomie gagnés par heure de charge.', __FILE__),
+      'charging_remaining' => __('Temps estimé par la voiture avant la fin de la charge.', __FILE__),
+      'charging_end' => __('Date et heure prévues de la fin de la charge.', __FILE__),
+      'charge_start_time' => __('Heure à laquelle la voiture commencera à charger si elle est branchée en charge différée.', __FILE__),
+      'charge_start_time_set' => __('Change l\'heure de la charge différée. Écrivez l\'heure dans le message, par exemple 22:30.', __FILE__),
+      'charge_limit' => __('Niveau auquel Jeedom arrêtera la charge. 100 % : pas de limite.', __FILE__),
+      'charge_limit_set' => __('Choisit ce niveau. Jeedom doit rester allumé, et la charge peut le dépasser de quelques pour cent.', __FILE__),
+      'offpeak_stop' => __('1 si Jeedom doit arrêter la charge à la fin des prochaines heures creuses.', __FILE__),
+      'offpeak_stop_at' => __('Date et heure de cet arrêt.', __FILE__),
+      'offpeak_stop_on' => __('Demande l\'arrêt de la charge à la fin des prochaines heures creuses. Ne sert qu\'une fois.', __FILE__),
+      'offpeak_stop_off' => __('Annule cette demande : la charge continuera normalement.', __FILE__),
+      'charging_type' => __('Limite de charge gérée par la voiture elle-même, si votre modèle la propose.', __FILE__),
+      'charge_daily' => __('Demande à la voiture sa charge limitée, pour les trajets de tous les jours. Certains modèles ne la proposent pas.', __FILE__),
+      'charge_trip' => __('Demande à la voiture une charge complète, avant un long trajet. Certains modèles ne la proposent pas.', __FILE__),
+      'last_charge_energy' => __('Énergie prise par la dernière recharge, pertes comprises.', __FILE__),
+      'last_charge_cost' => __('Prix de la dernière recharge : facturé par le service, ou calculé avec vos tarifs.', __FILE__),
+      'month_cost' => __('Total des recharges depuis le début du mois, à la maison et ailleurs.', __FILE__),
+      'month_home_energy' => __('Énergie rechargée à la maison depuis le début du mois.', __FILE__),
+      'month_home_cost' => __('Part du coût du mois rechargée à la maison.', __FILE__),
+      'year_cost' => __('Total des recharges depuis le 1er janvier, à la maison et ailleurs.', __FILE__),
+      'year_home_energy' => __('Énergie rechargée à la maison depuis le 1er janvier.', __FILE__),
+      'year_home_cost' => __('Part du coût de l\'année rechargée à la maison.', __FILE__),
+      'precond' => __('1 si la climatisation lancée à distance tourne.', __FILE__),
+      'precond_start' => __('Chauffe ou refroidit l\'habitacle avant le départ. La voiture doit être à l\'arrêt, verrouillée et assez chargée.', __FILE__),
+      'precond_stop' => __('Arrête la climatisation lancée à distance.', __FILE__),
+      'precond_status' => __('État en clair : en marche, arrêtée, terminée ou en échec.', __FILE__),
+      'precond_programs' => __('Horaires de climatisation enregistrés dans la voiture ou l\'application Peugeot.', __FILE__),
+      'outside_temp' => __('Température mesurée par la voiture. Elle date de sa dernière mise à jour.', __FILE__),
+      'locked' => __('1 si toutes les portes sont verrouillées.', __FILE__),
+      'lock' => __('Verrouille les portes à distance.', __FILE__),
+      'unlock' => __('Déverrouille les portes à distance, après confirmation. Attention : la voiture reste ouverte.', __FILE__),
+      'alarm' => __('1 si l\'alarme de la voiture est activée.', __FILE__),
+      'doors_open' => __('Nombre de portes ouvertes, coffre compris. 0 : tout est fermé.', __FILE__),
+      'door_driver' => __('1 si la porte du conducteur est ouverte.', __FILE__),
+      'door_passenger' => __('1 si la porte du passager avant est ouverte.', __FILE__),
+      'door_rear_left' => __('1 si la porte arrière gauche est ouverte.', __FILE__),
+      'door_rear_right' => __('1 si la porte arrière droite est ouverte.', __FILE__),
+      'door_trunk' => __('1 si le coffre est ouvert.', __FILE__),
+      'door_rear_window' => __('1 si la vitre du hayon est ouverte.', __FILE__),
+      'door_roof_window' => __('1 si le toit ouvrant est ouvert.', __FILE__),
+      'lights' => __('Allume les feux une dizaine de secondes, pour retrouver la voiture.', __FILE__),
+      'horn' => __('Donne deux coups de klaxon, après confirmation.', __FILE__),
+      'daylight' => __('1 si le capteur de la voiture voit la lumière du jour.', __FILE__),
+      'mileage' => __('Kilométrage total affiché au compteur.', __FILE__),
+      'month_distance' => __('Kilomètres parcourus depuis le début du mois.', __FILE__),
+      'ignition' => __('1 si le contact est mis.', __FILE__),
+      'ignition_status' => __('État en clair du contact : démarré, arrêté ou libre.', __FILE__),
+      'moving' => __('1 si la voiture roule.', __FILE__),
+      'speed' => __('Vitesse au moment du dernier relevé, pas en direct.', __FILE__),
+      'driving_mode' => __('Mode de conduite choisi, tel que Peugeot l\'envoie.', __FILE__),
+      'belt_driver' => __('1 si la voiture signale un oubli de la ceinture du conducteur.', __FILE__),
+      'belt_passenger' => __('1 si la voiture signale un oubli de la ceinture du passager.', __FILE__),
+      'trip_distance' => __('Distance du dernier trajet terminé.', __FILE__),
+      'trip_duration' => __('Durée du dernier trajet terminé.', __FILE__),
+      'trip_energy' => __('Énergie consommée pendant ce trajet.', __FILE__),
+      'trip_consumption' => __('Consommation de ce trajet, ramenée à 100 km.', __FILE__),
+      'trip_avg_speed' => __('Distance de ce trajet divisée par sa durée.', __FILE__),
+      'trip_max_speed' => __('Vitesse la plus haute atteinte pendant ce trajet.', __FILE__),
+      'trip_start' => __('Date et heure de départ de ce trajet.', __FILE__),
+      'trip_end' => __('Date et heure d\'arrivée de ce trajet.', __FILE__),
+      'home_distance' => __('Distance à vol d\'oiseau entre la voiture et la maison.', __FILE__),
+      'at_home' => __('1 si la voiture est dans le rayon du domicile choisi dans la configuration.', __FILE__),
+      'position' => __('Latitude et longitude ensemble, pour les plugins de carte ou de géolocalisation.', __FILE__),
+      'latitude' => __('Première moitié de la position GPS.', __FILE__),
+      'longitude' => __('Seconde moitié de la position GPS.', __FILE__),
+      'altitude' => __('Hauteur au-dessus du niveau de la mer.', __FILE__),
+      'heading' => __('Direction vers laquelle la voiture est tournée : 0 au nord, 90 à l\'est, 180 au sud.', __FILE__),
+      'position_date' => __('Date et heure auxquelles la voiture a donné cette position.', __FILE__),
+      'alerts' => __('Nombre de voyants ou de messages d\'alerte en cours.', __FILE__),
+      'alerts_list' => __('Texte de ces alertes.', __FILE__),
+      'maintenance_km' => __('Kilomètres restants avant la prochaine révision.', __FILE__),
+      'maintenance_days' => __('Jours restants avant la prochaine révision.', __FILE__),
+      'updated_at' => __('Date des données : c\'est le moment où la voiture les a envoyées, pas celui où Jeedom les a lues.', __FILE__),
+      'refresh' => __('Relit ce que Peugeot connaît déjà, sans réveiller la voiture.', __FILE__),
+      'wakeup' => __('Demande à la voiture d\'envoyer son état tout de suite. 6 fois par 20 minutes au maximum, pour ménager la batterie 12 V.', __FILE__),
+      'command_status' => __('Résultat du dernier ordre envoyé : envoyé, réussi, ou raison de l\'échec. La réponse peut prendre deux minutes.', __FILE__),
+      'online' => __('1 si la dernière lecture chez Peugeot a réussi.', __FILE__),
+      'remote_state' => __('1 si les commandes à distance sont activées dans le plugin et fonctionnent.', __FILE__),
+      'privacy' => __('1 si le mode privé est activé dans la voiture : elle n\'envoie alors plus sa position, ou plus rien.', __FILE__),
+      'service_connected' => __('1 si votre compte de recharge est bien connecté.', __FILE__),
+      'service_synced' => __('Date du dernier relevé de vos recharges sur le site.', __FILE__),
+      'now_charging' => __('1 si une recharge est en cours avec votre carte.', __FILE__),
+      'now_start' => __('Début de la recharge en cours.', __FILE__),
+      'now_duration' => __('Durée de la recharge en cours.', __FILE__),
+      'now_energy' => __('Énergie délivrée jusqu\'ici par la borne.', __FILE__),
+      'now_place' => __('Borne utilisée pour la recharge en cours.', __FILE__),
+      'last_date' => __('Date de la dernière recharge terminée avec votre carte.', __FILE__),
+      'last_duration' => __('Durée de cette recharge.', __FILE__),
+      'last_energy' => __('Énergie délivrée par la borne pendant cette recharge.', __FILE__),
+      'last_cost' => __('Prix de cette recharge, donné par le site.', __FILE__),
+      'last_price' => __('Coût de cette recharge divisé par son énergie. Vide si le site ne donne qu\'un prix hors taxe.', __FILE__),
+      'last_place' => __('Borne utilisée pour cette recharge.', __FILE__),
+      'this_month_count' => __('Nombre de recharges avec votre carte depuis le début du mois.', __FILE__),
+      'this_month_energy' => __('Énergie de ces recharges.', __FILE__),
+      'this_month_cost' => __('Coût de ces recharges.', __FILE__),
+      'prev_month_count' => __('Nombre de recharges avec votre carte le mois dernier.', __FILE__),
+      'prev_month_energy' => __('Énergie de ces recharges.', __FILE__),
+      'prev_month_cost' => __('Coût de ces recharges.', __FILE__),
+      'this_year_count' => __('Nombre de recharges avec votre carte depuis le 1er janvier.', __FILE__),
+      'this_year_energy' => __('Énergie de ces recharges.', __FILE__),
+      'this_year_cost' => __('Coût de ces recharges.', __FILE__),
+      'total_count' => __('Nombre de toutes les recharges connues du site.', __FILE__),
+      'total_energy' => __('Énergie de toutes ces recharges.', __FILE__),
+      'total_cost' => __('Coût de toutes ces recharges.', __FILE__),
+    );
   }
 
   /** Infos et actions regroupées par thème, dans l'ordre de l'onglet Commandes et de la tuile standard. */
@@ -971,6 +1104,10 @@ class epeugeot extends eqLogic {
     'mileage', 'command_status', 'updated_at', 'online');
   const WIDGET_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_limit', 'plugged', 'offpeak_stop',
     'offpeak_stop_at', 'moving', 'locked', 'precond', 'outside_temp', 'at_home', 'home_distance', 'command_status', 'month_cost', 'month_home_cost');
+  const FULL_INFOS = array('charging_status', 'charging_remaining', 'charge_start_time', 'battery_energy', 'battery_soh', 'battery_12v', 'last_charge_energy',
+    'last_charge_cost', 'doors_open', 'door_driver', 'door_passenger', 'door_rear_left', 'door_rear_right', 'door_trunk', 'door_rear_window', 'door_roof_window',
+    'alarm', 'ignition', 'mileage', 'month_distance', 'speed', 'trip_distance', 'trip_duration', 'trip_consumption', 'month_home_energy', 'year_cost',
+    'year_home_cost', 'alerts', 'alerts_list', 'maintenance_km', 'maintenance_days', 'updated_at', 'online');
   const WIDGET_ACTIONS = array('charge_start', 'charge_stop', 'offpeak_stop_on', 'offpeak_stop_off', 'precond_start', 'precond_stop');
 
   /** Valeurs et commandes du véhicule, pour la tuile et les widgets. */
