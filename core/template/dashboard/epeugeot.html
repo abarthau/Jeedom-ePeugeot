@@ -98,10 +98,16 @@
         find('.epButtons').appendChild(element)
       }
 
+      function minutes(_value) {
+        var total = Math.round(Number(_value))
+        return total < 60 ? total + ' min' : Math.floor(total / 60) + ' h ' + String(total % 60).padStart(2, '0')
+      }
+
       function state() {
         if (on('charging')) {
           var text = '{{En charge}}'
           if (Number(value('charging_rate')) > 0) text += ' · ' + value('charging_rate') + ' km/h'
+          if (Number(value('charging_remaining')) > 0) text += ' · {{reste}} ' + minutes(value('charging_remaining'))
           if (value('charging_end') !== '') text += ' · {{fin}} ' + value('charging_end').split(' ').pop()
           return text
         }

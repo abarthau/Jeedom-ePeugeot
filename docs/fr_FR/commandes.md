@@ -31,8 +31,9 @@ Ces explications sont aussi dans le plugin : ouvrez votre véhicule, puis l'ongl
 | État de la charge | Info | État en clair : en charge, terminée, arrêtée, inactive ou en échec. |
 | Type de charge | Info | Lente sur une prise ou une borne classique, rapide sur une borne à courant continu. |
 | Vitesse de charge (km/h) | Info | Kilomètres d'autonomie gagnés par heure de charge. |
-| Temps de charge restant (min) | Info | Temps estimé par la voiture avant la fin de la charge. |
+| Temps de charge restant (min) | Info | Temps estimé par la voiture avant la charge complète. Il ne tient pas compte de la limite choisie dans Jeedom. |
 | Fin de charge estimée | Info | Date et heure prévues de la fin de la charge. |
+| Charge terminée | Info | 1 quand la charge est finie ou que la limite choisie est atteinte. Revient à 0 quand vous débranchez ou à la charge suivante. |
 | Heure de charge différée | Info | Heure réglée dans la voiture. Elle est donnée même prise débranchée : regardez Charge programmée pour savoir si la charge partira. |
 | Charge programmée | Info | 1 si la prise est branchée et que la voiture attend l'heure réglée pour charger toute seule. |
 | Départ de la charge | Info | La même chose en clair : programmée à 22:30, prise non branchée, en charge, charge terminée, ou départ non confirmé. |

@@ -171,3 +171,16 @@ document.getElementById('bt_epeugeotSync').addEventListener('click', function ()
     setTimeout(function () { window.location.reload() }, 1500)
   })
 })
+
+/* Notification de fin de charge */
+document.getElementById('bt_epeugeotNotify').addEventListener('click', function () {
+  jeedom.cmd.getSelectModal({ cmd: { type: 'action', subType: 'message' } }, function (_result) {
+    $('#in_epeugeotNotify').val(_result.human).trigger('change')
+  })
+})
+
+document.getElementById('bt_epeugeotNotifyTest').addEventListener('click', function () {
+  epeugeotAjax({ action: 'testNotify', id: $('.eqLogicAttr[data-l1key=id]').value() }, function () {
+    $.fn.showAlert({ message: '{{Message envoyé : vérifiez sa réception}}', level: 'success' })
+  })
+})

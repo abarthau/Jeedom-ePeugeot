@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.3
+
+- Notification de fin de charge, par la commande de votre choix (application mobile, mail, Telegram...), et nouvelle info **Charge terminée** pour les scénarios.
+- Le temps restant avant la charge complète s'affiche sur la tuile et le widget Charge, à côté de la vitesse et de l'heure de fin.
+
 ## 1.3.2
 
 - Nouvelles infos **Charge programmée** (oui ou non) et **Départ de la charge** (en clair) : elles indiquent si la prise est branchée et si la charge partira toute seule à l'heure réglée dans le véhicule. Affichées aussi sur la tuile et les widgets.

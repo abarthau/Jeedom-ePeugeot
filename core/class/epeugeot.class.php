@@ -735,6 +735,7 @@ class epeugeot extends eqLogic {
       'charge_start_time' => array('Heure de charge différée', 'string', array()),
       'charge_scheduled' => array('Charge programmée', 'binary', array()),
       'charge_plan' => array('Départ de la charge', 'string', array()),
+      'charge_complete' => array('Charge terminée', 'binary', array()),
       'charge_limit' => array('Limite de charge', 'numeric', array('unite' => '%', 'min' => 50, 'max' => 100)),
       'charging_type' => array('Limite de charge du véhicule', 'string', $hidden),
       'offpeak_stop' => array('Arrêt en fin d\'heures creuses', 'binary', array()),
@@ -879,8 +880,9 @@ class epeugeot extends eqLogic {
       'charge_stop' => __('Arrête la charge. La voiture passe en charge différée : si elle reste branchée, elle reprendra à l\'heure différée.', __FILE__),
       'charging_status' => __('État en clair : en charge, terminée, arrêtée, inactive ou en échec.', __FILE__),
       'charging_mode' => __('Lente sur une prise ou une borne classique, rapide sur une borne à courant continu.', __FILE__),
+      'charge_complete' => __('1 quand la charge est finie ou que la limite choisie est atteinte. Revient à 0 quand vous débranchez ou à la charge suivante.', __FILE__),
       'charging_rate' => __('Kilomètres d\'autonomie gagnés par heure de charge.', __FILE__),
-      'charging_remaining' => __('Temps estimé par la voiture avant la fin de la charge.', __FILE__),
+      'charging_remaining' => __('Temps estimé par la voiture avant la charge complète. Il ne tient pas compte de la limite choisie dans Jeedom.', __FILE__),
       'charging_end' => __('Date et heure prévues de la fin de la charge.', __FILE__),
       'charge_start_time' => __('Heure réglée dans la voiture. Elle est donnée même prise débranchée : regardez Charge programmée pour savoir si la charge partira.', __FILE__),
       'charge_scheduled' => __('1 si la prise est branchée et que la voiture attend l\'heure réglée pour charger toute seule.', __FILE__),
@@ -992,7 +994,7 @@ class epeugeot extends eqLogic {
   public static function themes() {
     return array(
       'Batterie' => array('battery_level', 'autonomy', 'battery_energy', 'battery_capacity', 'battery_soh', 'battery_resistance', 'battery_12v'),
-      'Charge' => array('plugged', 'charging', 'charge_start', 'charge_stop', 'charging_status', 'charging_mode', 'charging_rate', 'charging_remaining', 'charging_end',
+      'Charge' => array('plugged', 'charging', 'charge_start', 'charge_stop', 'charging_status', 'charging_mode', 'charging_rate', 'charging_remaining', 'charging_end', 'charge_complete',
         'charge_start_time', 'charge_scheduled', 'charge_plan', 'charge_start_time_set', 'charge_limit', 'charge_limit_set',
         'offpeak_stop', 'offpeak_stop_at', 'offpeak_stop_on', 'offpeak_stop_off', 'charging_type', 'charge_daily', 'charge_trip',
         'last_charge_energy', 'last_charge_cost', 'month_cost',
@@ -1133,6 +1135,73 @@ class epeugeot extends eqLogic {
       log::add(__CLASS__, 'error', __('Historique :', __FILE__) . ' ' . $e->getMessage());
     }
     $this->storeValues($_values);
+    if (count(array_intersect(array('charging', 'charging_status', 'battery_level', 'plugged'), array_keys($_values))) > 0) {
+      $this->followCharge();
+    }
+  }
+
+  private function infoValue($_logicalId) {
+    $cmd = $this->getCmd('info', $_logicalId);
+    $value = is_object($cmd) ? $cmd->execCmd() : null;
+    return $value === '' ? null : $value;
+  }
+
+  /**
+   * Repère la fin d'une charge : annoncée par le véhicule, ou niveau choisi atteint. Le niveau arrive parfois après l'arrêt,
+   * la charge reste donc suivie jusqu'à la lecture suivante. Un simple complément près du niveau choisi ne prévient pas de nouveau.
+   */
+  private function followCharge() {
+    $level = $this->infoValue('battery_level');
+    if ($level === null || $this->infoValue('charging') === null) {
+      return;
+    }
+    $key = 'chargeWatch' . $this->getId();
+    $watched = config::byKey($key, __CLASS__, 0) == 1;
+    $target = $this->chargeLimit();
+    if ($this->infoValue('charging') == 1) {
+      if ($level <= $target - 3) {
+        if (!$watched) {
+          config::save($key, 1, __CLASS__);
+        }
+        $this->storeValues(array('charge_complete' => 0));
+      }
+      return;
+    }
+    if ($watched && ($level >= $target || $this->infoValue('charging_status') == 'Terminée')) {
+      config::save($key, 0, __CLASS__);
+      $this->storeValues(array('charge_complete' => 1));
+      $autonomy = $this->infoValue('autonomy');
+      $this->notify(__('Charge terminée', __FILE__), $this->getName() . ' : ' . __('charge terminée à', __FILE__) . ' ' . $level . ' %'
+        . (($target < 100 && $level >= $target) ? ' ' . __('(limite choisie)', __FILE__) : '')
+        . ($autonomy === null ? '' : ', ' . $autonomy . ' km ' . __('d\'autonomie', __FILE__)) . '.');
+    } elseif ($this->infoValue('plugged') !== null && $this->infoValue('plugged') == 0) {
+      if ($watched) {
+        config::save($key, 0, __CLASS__); // débranchée avant la fin
+      }
+      $this->storeValues(array('charge_complete' => 0));
+    }
+  }
+
+  /** Envoie un message par la commande choisie dans les réglages du véhicule. Retourne false si aucune n'est choisie. */
+  public function notify($_title, $_message, $_strict = false) {
+    $id = trim((string) $this->getConfiguration('notifyCmd'), "# \t\r\n");
+    if ($id === '') {
+      return false;
+    }
+    try {
+      $cmd = is_numeric($id) ? cmd::byId($id) : null;
+      if (!is_object($cmd) || $cmd->getType() != 'action' || $cmd->getSubType() != 'message') {
+        throw new Exception(__('la commande choisie n\'existe plus, ou n\'envoie pas de message', __FILE__));
+      }
+      $cmd->execCmd(array('title' => $_title, 'message' => $_message));
+    } catch (Throwable $e) {
+      // Une notification en échec ne doit pas empêcher la mise à jour du véhicule
+      log::add(__CLASS__, 'error', __('Notification :', __FILE__) . ' ' . $e->getMessage());
+      if ($_strict) {
+        throw new Exception(__('Notification :', __FILE__) . ' ' . $e->getMessage());
+      }
+    }
+    return true;
   }
 
   public function storeValues($_values) {
@@ -1171,12 +1240,12 @@ class epeugeot extends eqLogic {
   }
 
   /** Seules informations envoyées aux pages par la tuile et les widgets : la position du véhicule n'en fait pas partie. */
-  const TILE_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_scheduled', 'charge_plan', 'charge_limit', 'plugged',
+  const TILE_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_remaining', 'charging_end', 'charge_scheduled', 'charge_plan', 'charge_limit', 'plugged',
     'offpeak_stop', 'offpeak_stop_at', 'moving', 'ignition', 'locked', 'doors_open', 'alerts', 'precond', 'outside_temp', 'at_home', 'home_distance',
     'mileage', 'command_status', 'updated_at', 'online');
-  const WIDGET_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_scheduled', 'charge_plan', 'charge_limit', 'plugged', 'offpeak_stop',
+  const WIDGET_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_remaining', 'charging_end', 'charge_scheduled', 'charge_plan', 'charge_limit', 'plugged', 'offpeak_stop',
     'offpeak_stop_at', 'moving', 'locked', 'precond', 'outside_temp', 'at_home', 'home_distance', 'command_status', 'month_cost', 'month_home_cost');
-  const FULL_INFOS = array('charging_status', 'charging_remaining', 'charge_start_time', 'battery_energy', 'battery_soh', 'battery_12v', 'last_charge_energy',
+  const FULL_INFOS = array('charging_status', 'charge_start_time', 'battery_energy', 'battery_soh', 'battery_12v', 'last_charge_energy',
     'last_charge_cost', 'doors_open', 'door_driver', 'door_passenger', 'door_rear_left', 'door_rear_right', 'door_trunk', 'door_rear_window', 'door_roof_window',
     'alarm', 'ignition', 'mileage', 'month_distance', 'speed', 'trip_distance', 'trip_duration', 'trip_consumption', 'month_home_energy', 'year_cost',
     'year_home_cost', 'alerts', 'alerts_list', 'maintenance_km', 'maintenance_days', 'updated_at', 'online');

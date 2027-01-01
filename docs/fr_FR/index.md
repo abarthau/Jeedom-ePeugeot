@@ -192,6 +192,18 @@ L'info **Charge programmée** passe à 1 quand les trois conditions sont réunie
 - Après une charge arrêtée par la borne, la voiture peut aussi se dire en attente : Peugeot ne distingue pas les deux cas.
 - Exemple de scénario : à 22 h, si **À la maison** vaut 1 et **Charge programmée** vaut 0, envoyez-vous une notification.
 
+### Suivre la charge et être prévenu de la fin
+
+Pendant la charge, la tuile et les widgets **Charge** et **Complet** affichent la vitesse, le temps restant et l'heure de fin. La vitesse est en km/h : c'est le nombre de kilomètres d'autonomie gagnés par heure. Le temps restant est estimé par la voiture pour une charge à 100 %, sans tenir compte de la limite choisie dans Jeedom.
+
+Pour recevoir un message à la fin :
+
+1. Ouvrez votre véhicule dans la page du plugin.
+2. Dans **Prévenir en fin de charge**, choisissez la commande qui envoie le message : application mobile Jeedom, mail, Telegram...
+3. Sauvegardez, puis cliquez sur **Essayer**.
+
+Le message part quand la voiture annonce la fin, ou quand la limite de charge choisie est atteinte, avec quelques minutes de retard au plus en temps normal. Rien n'est envoyé si vous débranchez avant la fin, ni pour un simple complément de moins de 3 %. Pour une action plus complète, utilisez l'info **Charge terminée** comme déclencheur d'un scénario.
+
 ### Arrêter la charge à la fin des heures creuses
 
 Cochez l'option sur la tuile : elle affiche la date et l'heure de l'arrêt. Il faut avoir saisi vos heures creuses dans la configuration et activé les commandes à distance.

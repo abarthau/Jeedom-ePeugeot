@@ -241,7 +241,19 @@ class cmd {
   private static function collate($_name) {
     return strtolower(strtr($_name, array('é' => 'e', 'É' => 'E', 'è' => 'e', 'ê' => 'e', 'à' => 'a', 'ô' => 'o', 'î' => 'i')));
   }
-  public function execCmd() {
+  public $sent = array();
+  public static function byId($_id) {
+    foreach (self::$all as $cmd) {
+      if ($cmd->getId() == $_id) {
+        return $cmd;
+      }
+    }
+    return null;
+  }
+  public function execCmd($_options = null) {
+    if ($_options !== null) {
+      $this->sent[] = $_options;
+    }
     return $this->value;
   }
   public function save() {

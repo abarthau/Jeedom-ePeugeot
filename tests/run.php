@@ -131,6 +131,7 @@ require __DIR__ . '/offpeak.php';
 require __DIR__ . '/widgets.php';
 require __DIR__ . '/security.php';
 require __DIR__ . '/helps.php';
+require __DIR__ . '/notify.php';
 require __DIR__ . '/attribution.php';
 require __DIR__ . '/months.php';
 require __DIR__ . '/ajax.php';

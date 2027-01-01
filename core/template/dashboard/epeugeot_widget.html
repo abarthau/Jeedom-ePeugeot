@@ -286,7 +286,8 @@
           shown('level') ? (has('battery_level') ? level + ' %' : '–') : '',
           !shown('state') ? '' : !charging ? idle : Number(value('charging_rate')) > 0 ? value('charging_rate') + ' km/h' : ''
         ].filter(Boolean).join(' · '))
-        text('end', charging ? end : limit < 100 ? '{{limite}} ' + limit + ' %' : '')
+        var left = Number(value('charging_remaining')) > 0 ? '{{reste}} ' + minutes(value('charging_remaining')) : ''
+        text('end', charging ? [left, end].filter(Boolean).join(' · ') : limit < 100 ? '{{limite}} ' + limit + ' %' : '')
         text('chargeLabel', charging ? '{{Arrêter}}' : '{{Démarrer}}')
         button('chargeButton', charging, 'charge_start', 'charge_stop', ['{{Démarrer la charge}}', '{{Arrêter la charge}}'])
         var option = body.querySelector('.epwStop')

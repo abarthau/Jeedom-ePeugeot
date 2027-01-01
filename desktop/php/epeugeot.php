@@ -193,6 +193,21 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								</div>
 							</div>
 							<div class="form-group epVehicle">
+								<label class="col-sm-4 control-label">{{Prévenir en fin de charge}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Commande qui envoie le message : application mobile, mail, Telegram... Vide : pas de notification.}}"></i></sup>
+								</label>
+								<div class="col-sm-6">
+									<div class="input-group">
+										<input type="text" class="eqLogicAttr form-control roundedLeft" data-l1key="configuration" data-l2key="notifyCmd" id="in_epeugeotNotify" placeholder="{{Aucune notification}}">
+										<span class="input-group-btn">
+											<a class="btn btn-default" id="bt_epeugeotNotify" title="{{Choisir la commande}}"><i class="fas fa-list-alt"></i></a>
+											<a class="btn btn-default roundedRight" id="bt_epeugeotNotifyTest"><i class="fas fa-rss"></i> {{Essayer}}</a>
+										</span>
+									</div>
+									<div class="help-block">{{Sauvegardez avant d'essayer.}}</div>
+								</div>
+							</div>
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Capacité utile (kWh)}}
 									<sup><i class="fas fa-question-circle tooltips" title="{{Sert à estimer l'énergie des recharges. Vide : valeur annoncée par Peugeot.}}"></i></sup>
 								</label>

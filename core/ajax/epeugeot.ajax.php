@@ -62,6 +62,16 @@ try {
       }
       ajax::success($count);
       break;
+    case 'testNotify':
+      $vehicle = eqLogic::byId(init('id'));
+      if (!is_object($vehicle) || $vehicle->getEqType_name() != 'epeugeot') {
+        throw new Exception(__('Véhicule introuvable', __FILE__));
+      }
+      if (!$vehicle->notify(__('Essai', __FILE__), $vehicle->getName() . ' : ' . __('les notifications de fin de charge fonctionnent.', __FILE__), true)) {
+        throw new Exception(__('Choisissez une commande, puis sauvegardez avant d\'essayer', __FILE__));
+      }
+      ajax::success();
+      break;
     case 'addWidget':
       ajax::success(epeugeot::addWidget());
       break;
