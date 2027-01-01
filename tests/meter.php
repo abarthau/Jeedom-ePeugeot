@@ -20,6 +20,7 @@ $socket->setSubType('numeric');
 $socket->setUnite('kWh');
 $socket->save();
 $savedTariffs = config::byKey('tariffs', 'epeugeot', '');
+config::save('tariffs', '', 'epeugeot');
 epeugeotHistory::saveTariffs(array(array('id' => 'home', 'name' => 'Maison', 'kwh' => '0,20')));
 $base = strtotime('2026-11-10 00:00:00');
 $position = array('latitude' => 48.8001, 'longitude' => 2.3001);

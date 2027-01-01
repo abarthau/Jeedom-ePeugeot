@@ -133,43 +133,12 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
     <div class="epTiles" id="ep_tiles"></div>
     <div class="epNotes" id="ep_notes"></div>
     <div class="epTabs" role="tablist">
-      <button type="button" role="tab" id="ep_tabTrips" aria-controls="ep_pageTrips" aria-selected="true"><i class="fas fa-route"></i> {{Trajets}} <span class="epCount"></span></button>
+      <button type="button" role="tab" id="ep_tabMonths" aria-controls="ep_pageMonths" aria-selected="true"><i class="fas fa-chart-bar"></i> {{Bilans}}</button>
+      <button type="button" role="tab" id="ep_tabTrips" aria-controls="ep_pageTrips" aria-selected="false"><i class="fas fa-route"></i> {{Trajets}} <span class="epCount"></span></button>
       <button type="button" role="tab" id="ep_tabCharges" aria-controls="ep_pageCharges" aria-selected="false"><i class="fas fa-charging-station"></i> {{Recharges}} <span class="epCount"></span></button>
-      <button type="button" role="tab" id="ep_tabMonths" aria-controls="ep_pageMonths" aria-selected="false"><i class="fas fa-chart-bar"></i> {{Bilans}}</button>
     </div>
 
-    <div role="tabpanel" id="ep_pageTrips" aria-labelledby="ep_tabTrips">
-      <div class="epBarTop">
-        <span><span class="epKey" style="background:var(--ep-1);margin-left:0;"></span>{{Trajets}} <span class="epKey" style="background:var(--ep-2);"></span>{{Recharges}}</span>
-        <a class="btn btn-default btn-sm" id="ep_all" style="display:none;"><i class="fas fa-times"></i> {{Revoir tous les trajets}}</a>
-      </div>
-      <div class="epSplit">
-        <div id="ep_map"></div>
-        <div>
-          <div class="epScroll">
-            <table>
-              <thead><tr><th>{{Départ}}</th><th class="epNum">{{Durée}}</th><th class="epNum">{{Distance}}</th><th class="epNum">{{kWh/100 km}}</th></tr></thead>
-              <tbody id="ep_trips"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div role="tabpanel" id="ep_pageCharges" aria-labelledby="ep_tabCharges" hidden>
-      <div class="epWide">
-        <table>
-          <thead><tr><th>{{Début}}</th><th class="epNum">{{Durée}}</th><th>{{Où}}</th><th>{{Adresse}}</th><th class="epNum">{{Batterie}}</th><th class="epNum">{{Énergie}}</th><th class="epNum">{{Coût}}</th><th></th></tr></thead>
-          <tbody id="ep_charges"></tbody>
-        </table>
-      </div>
-      <details>
-        <summary>{{Que veulent dire « facturé », « mesuré », « estimé » et « ≈ » ?}}</summary>
-        <div>{{Facturé : prix donné par le service de recharge. Mesuré : énergie lue sur le compteur de votre prise, multipliée par votre tarif. Estimé : énergie calculée d'après la batterie (signalée par « ≈ ») ou donnée par la borne, multipliée par votre tarif. Saisi : prix corrigé à la main.}}</div>
-      </details>
-    </div>
-
-    <div role="tabpanel" id="ep_pageMonths" aria-labelledby="ep_tabMonths" hidden>
+    <div role="tabpanel" id="ep_pageMonths" aria-labelledby="ep_tabMonths">
       <p class="epHelp">{{Choisissez ici la durée des graphiques et du tableau. La période en haut de la page ne les change pas.}}</p>
       <div class="epPeriods" id="ep_balance" role="group" aria-label="{{Durée des bilans}}" style="margin-bottom:12px;"></div>
       <div class="epCharts" id="ep_charts">
@@ -216,6 +185,37 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
           </form>
         </details>
       <?php } ?>
+    </div>
+
+    <div role="tabpanel" id="ep_pageTrips" aria-labelledby="ep_tabTrips" hidden>
+      <div class="epBarTop">
+        <span><span class="epKey" style="background:var(--ep-1);margin-left:0;"></span>{{Trajets}} <span class="epKey" style="background:var(--ep-2);"></span>{{Recharges}}</span>
+        <a class="btn btn-default btn-sm" id="ep_all" style="display:none;"><i class="fas fa-times"></i> {{Revoir tous les trajets}}</a>
+      </div>
+      <div class="epSplit">
+        <div id="ep_map"></div>
+        <div>
+          <div class="epScroll">
+            <table>
+              <thead><tr><th>{{Départ}}</th><th class="epNum">{{Durée}}</th><th class="epNum">{{Distance}}</th><th class="epNum">{{kWh/100 km}}</th></tr></thead>
+              <tbody id="ep_trips"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div role="tabpanel" id="ep_pageCharges" aria-labelledby="ep_tabCharges" hidden>
+      <div class="epWide">
+        <table>
+          <thead><tr><th>{{Début}}</th><th class="epNum">{{Durée}}</th><th>{{Où}}</th><th>{{Adresse}}</th><th class="epNum">{{Batterie}}</th><th class="epNum">{{Énergie}}</th><th class="epNum">{{Coût}}</th><th></th></tr></thead>
+          <tbody id="ep_charges"></tbody>
+        </table>
+      </div>
+      <details>
+        <summary>{{Que veulent dire « facturé », « mesuré », « estimé » et « ≈ » ?}}</summary>
+        <div>{{Facturé : prix donné par le service de recharge. Mesuré : énergie lue sur le compteur de votre prise, multipliée par votre tarif. Estimé : énergie calculée d'après la batterie (signalée par « ≈ ») ou donnée par la borne, multipliée par votre tarif. Saisi : prix corrigé à la main.}}</div>
+      </details>
     </div>
     <?php if ($isAdmin) { ?>
       <details id="ep_import" style="margin-top:16px;">

@@ -9,6 +9,7 @@ foreach (array('trip', 'charge', 'point') as $table) {
 $car->setConfiguration('batteryCapacity', '50');
 config::$data['historyMonths'] = config::$data['evcSynced'] = '';
 config::$data['publicService'] = 'electromob';
+config::save('tariffs', '', 'epeugeot');
 epeugeotHistory::saveTariffs(array(
   array('id' => 'home', 'name' => 'Domicile', 'kwh' => '0,20', 'offpeak' => '0,10', 'hours' => '22:00-06:00'),
   array('id' => 'electromob', 'name' => 'Electro-Mob'),

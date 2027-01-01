@@ -103,6 +103,15 @@ if (!isConnect('admin')) {
 
     <legend><i class="fas fa-euro-sign"></i> {{4. Combien coûtent vos recharges ?}}</legend>
     <div class="alert alert-info">{{Ces prix servent à calculer le coût affiché dans le panneau Trajets et recharges. Remplissez seulement ce qui vous concerne : le reste peut rester vide.}}</div>
+    <div class="form-group" id="div_epPeriod" style="display:none;">
+      <label class="col-md-4 control-label">{{Que voulez-vous faire ?}}</label>
+      <div class="col-md-7">
+        <select class="form-control" id="sel_epPeriod" style="max-width:420px;"></select>
+        <div id="div_epFrom" style="margin-top:8px;">{{Nouveaux prix valables à partir du}} <input type="date" class="form-control" id="in_epFrom" style="width:160px;display:inline-block;" aria-label="{{Date de début des nouveaux prix}}"></div>
+        <span class="help-block" id="sp_epPeriod" style="margin-bottom:0;"></span>
+        <a class="btn btn-default btn-xs" id="bt_epPeriodRemove" style="display:none;"><i class="fas fa-trash"></i> {{Supprimer cette période}}</a>
+      </div>
+    </div>
 
     <h4 class="col-md-offset-1"><i class="fas fa-home"></i> {{À la maison}}</h4>
     <div class="alert alert-warning" id="div_epNoHome" style="display:none;">{{Jeedom ne sait pas où est votre maison. Les recharges à domicile seront seulement déduites de celles de vos services. Pour plus de précision, renseignez la latitude et la longitude dans Réglages, Système, Configuration, Informations.}}</div>
@@ -179,7 +188,6 @@ if (!isConnect('admin')) {
 
     <div class="form-group">
       <div class="col-md-offset-4 col-md-7">
-        <label class="checkbox-inline"><input type="checkbox" id="cb_epAll"> {{Recalculer aussi les recharges déjà estimées avec d'anciens prix}}</label><br><br>
         <a class="btn btn-success" id="bt_epTariffs"><i class="fas fa-check"></i> {{Enregistrer mes prix}}</a>
         <span class="label label-warning" id="sp_epUnsaved" style="display:none;">{{Modifications non enregistrées}}</span>
       </div>
@@ -451,6 +459,59 @@ if (!isConnect('admin')) {
       byId('div_epOthers').appendChild(line)
     }
 
+    // Chaque période garde ses prix : en changer ne touche pas aux recharges d'avant
+    var periods = []
+    var today = ''
+
+    function showDate(_date) {
+      return _date.split('-').reverse().join('/')
+    }
+
+    function hasPrice(_tariff) {
+      return _tariff.kwh !== undefined || _tariff.minute !== undefined || _tariff.session !== undefined
+    }
+
+    /* Prix en vigueur à une date */
+    function tariffsOn(_date) {
+      return periods.filter(function(period) { return period.from <= _date }).pop().tariffs
+    }
+
+    function listPeriods() {
+      var select = byId('sel_epPeriod')
+      select.textContent = ''
+      select.appendChild(new Option('{{Mes prix changent}}', 'new'))
+      periods.forEach(function(period, index) {
+        var next = periods[index + 1]
+        var name = period.from == '' ? (next ? '{{avant le}} ' + showDate(next.from) : '{{depuis toujours}}') : '{{à partir du}} ' + showDate(period.from) + (next ? ' {{et avant le}} ' + showDate(next.from) : '')
+        select.add(new Option('{{Corriger les prix}} ' + name, period.from || 'start'), 1)
+      })
+      byId('in_epFrom').value = today
+      byId('div_epPeriod').style.display = periods.some(function(period) { return period.tariffs.some(hasPrice) }) ? '' : 'none'
+    }
+
+    function choosePeriod() {
+      var value = byId('sel_epPeriod').value
+      byId('div_epFrom').style.display = value == 'new' ? '' : 'none'
+      byId('bt_epPeriodRemove').style.display = value == 'new' || value == 'start' ? 'none' : ''
+      byId('sp_epPeriod').textContent = value == 'new' ? '{{Les recharges faites avant cette date gardent leur prix.}}'
+        : '{{Pour une erreur de saisie. Les coûts estimés de cette période seront recalculés ; un prix facturé ou saisi à la main ne change pas.}}'
+      fillTariffs(tariffsOn(value == 'new' ? today : value == 'start' ? '' : value))
+      byId('sp_epUnsaved').style.display = 'none'
+    }
+
+    function loadTariffs(_first) {
+      call({ action: 'tariffs' }, function(result) {
+        periods = result.periods
+        today = result.today
+        listPeriods()
+        choosePeriod()
+        if (!_first) return
+        listPublic(result.public)
+        refreshTariffs()
+        byId('div_epNoHome').style.display = result.home ? 'none' : ''
+      })
+    }
+
     function readTariffs() {
       var hours = byId('rd_epHours').checked
       Object.assign(tariffs.home, { kwh: byId('in_epHome').value, offpeak: hours ? byId('in_epOffpeak').value : '', hours: hours ? readRanges() : '' })
@@ -523,8 +584,11 @@ if (!isConnect('admin')) {
     ;['in_epHome', 'in_epOffpeak', 'in_epCard', 'rd_epBase', 'rd_epHours', 'div_epRanges', 'div_epOthers', 'sel_epPublic'].forEach(function(id) {
       byId(id).addEventListener('input', changed)
     })
-    call({ action: 'tariffs' }, function(result) {
-      result.tariffs.forEach(function(tariff) {
+    function fillTariffs(_list) {
+      tariffs = { home: { id: 'home', name: '{{Domicile}}' }, electromob: { id: 'electromob', name: 'Electro-Mob' } }
+      byId('div_epOthers').textContent = ''
+      _list.forEach(function(source) {
+        var tariff = Object.assign({}, source)
         tariffs[tariff.id] = tariff
         if (tariff.id != 'home' && tariff.id != 'electromob') addOther(tariff)
       })
@@ -532,6 +596,7 @@ if (!isConnect('admin')) {
       byId('in_epOffpeak').value = price(tariffs.home.offpeak)
       byId('in_epCard').value = price(tariffs.electromob.kwh)
       byId('rd_epHours').checked = tariffs.home.offpeak !== undefined || !!tariffs.home.hours
+      byId('rd_epBase').checked = !byId('rd_epHours').checked
       byId('div_epRanges').textContent = ''
       ;(tariffs.home.hours || '-').split(/\s*[,;]\s*/).forEach(function(range) {
         var ends = range.split(/\s*-\s*/).map(function(time) {
@@ -540,10 +605,14 @@ if (!isConnect('admin')) {
         })
         addRange(ends[0], ends[1])
       })
-      listPublic(result.public)
       refreshTariffs()
-      byId('div_epNoHome').style.display = result.home ? 'none' : ''
+    }
+    byId('sel_epPeriod').addEventListener('change', choosePeriod)
+    byId('bt_epPeriodRemove').addEventListener('click', function() {
+      if (!window.confirm('{{Supprimer cette période ? Les prix de la période précédente la remplacent, et les coûts estimés sont recalculés.}}')) return
+      call({ action: 'removeTariffs', from: byId('sel_epPeriod').value }, function() { loadTariffs() })
     })
+    loadTariffs(true)
     byId('bt_epRange').addEventListener('click', function() { addRange() })
     byId('bt_epAddTariff').addEventListener('click', function() {
       var name = byId('in_epService').value.trim()
@@ -564,9 +633,13 @@ if (!isConnect('admin')) {
         $.fn.showAlert({ message: '{{Heures creuses : indiquez le prix et au moins une plage horaire, ou choisissez « Un seul prix »}}', level: 'warning' })
         return
       }
-      call({ action: 'saveTariffs', all: byId('cb_epAll').checked ? 1 : 0, tariffs: JSON.stringify(list), public: byId('sel_epPublic').value }, function() {
-        byId('sp_epUnsaved').style.display = 'none'
-        byId('cb_epAll').checked = false
+      var from = byId('sel_epPeriod').value == 'new' ? byId('in_epFrom').value : byId('sel_epPeriod').value
+      if (!from) {
+        $.fn.showAlert({ message: '{{Choisissez la date de début des nouveaux prix}}', level: 'warning' })
+        return
+      }
+      call({ action: 'saveTariffs', from: from, tariffs: JSON.stringify(list), public: byId('sel_epPublic').value }, function() {
+        loadTariffs()
         $.fn.showAlert({ message: '{{Prix enregistrés}}', level: 'success' })
       })
     })

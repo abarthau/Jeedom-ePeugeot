@@ -140,18 +140,65 @@ class epeugeotHistory {
 
   /* --------------------------------- Tarifs --------------------------------- */
 
-  /** Services : identifiant => nom et prix. Le domicile existe toujours. */
-  public static function tariffs() {
+  /**
+   * Prix par période : array('from' => début, 'tariffs' => prix par service), de la plus ancienne à la plus récente.
+   * La première commence à 0. Un changement de prix ouvre une période : les recharges d'avant gardent leur prix.
+   */
+  public static function tariffPeriods() {
     $saved = config::byKey('tariffs', self::PLUGIN, '');
     $saved = is_string($saved) ? json_decode($saved, true) : $saved;
-    $result = array(
+    if (!is_array($saved)) {
+      $saved = array();
+    }
+    // Avant la 1.3.5 : une seule liste, sans date
+    $periods = isset($saved['periods']) ? $saved['periods'] : array(array('from' => 0, 'tariffs' => $saved));
+    foreach ($periods as $index => $period) {
+      $periods[$index]['tariffs'] = array_column($period['tariffs'], null, 'id');
+    }
+    return $periods;
+  }
+
+  private static function savePeriods($_periods) {
+    usort($_periods, function ($_a, $_b) {
+      return $_a['from'] - $_b['from'];
+    });
+    foreach ($_periods as $index => $period) {
+      $_periods[$index]['tariffs'] = array_values($period['tariffs']);
+    }
+    config::save('tariffs', json_encode(array('periods' => $_periods)), self::PLUGIN);
+  }
+
+  /** Rang de la période en cours à cette date. */
+  private static function periodAt($_periods, $_ts) {
+    $found = 0;
+    foreach ($_periods as $index => $period) {
+      $found = $period['from'] <= $_ts ? $index : $found;
+    }
+    return $found;
+  }
+
+  private static function isPriced($_tariff) {
+    return isset($_tariff['kwh']) || isset($_tariff['minute']) || isset($_tariff['session']);
+  }
+
+  /** Prix de tous les services, aujourd'hui ou à une date. */
+  public static function tariffs($_ts = null) {
+    $periods = self::tariffPeriods();
+    return array_replace(array(
       'home' => array('id' => 'home', 'name' => 'Domicile'),
       'electromob' => array('id' => 'electromob', 'name' => 'Electro-Mob'),
-    );
-    foreach (is_array($saved) ? $saved : array() as $tariff) {
-      $result[$tariff['id']] = $tariff;
+    ), $periods[self::periodAt($periods, $_ts === null ? time() : $_ts)]['tariffs']);
+  }
+
+  /** Prix d'un service à une date, ou null. Sans prix connu à cette date, le premier donné ensuite. */
+  private static function tariffAt($_service, $_ts) {
+    $periods = self::tariffPeriods();
+    for ($index = self::periodAt($periods, $_ts); $index < count($periods); $index++) {
+      if (isset($periods[$index]['tariffs'][$_service]) && self::isPriced($periods[$index]['tariffs'][$_service])) {
+        return $periods[$index]['tariffs'][$_service];
+      }
     }
-    return $result;
+    return null;
   }
 
   /** Nombre saisi à la française ou à l'anglaise, ou null. */
@@ -168,8 +215,11 @@ class epeugeotHistory {
     return is_numeric($text) ? floatval($text) : null;
   }
 
-  /** $_all : recalcule aussi les recharges déjà estimées, sinon seulement celles sans coût. */
-  public static function saveTariffs($_tariffs, $_all = false) {
+  /**
+   * Enregistre des prix valables à partir de $_from (aujourd'hui par défaut, 0 pour les tout premiers) jusqu'à la période suivante.
+   * Seules les recharges estimées de cette période sont recalculées, avec celles qui n'avaient aucun prix.
+   */
+  public static function saveTariffs($_tariffs, $_from = null) {
     $result = array();
     foreach ($_tariffs as $tariff) {
       $name = trim(strip_tags((string) $tariff['name']));
@@ -191,10 +241,58 @@ class epeugeotHistory {
         }
         $clean['hours'] = $hours;
       }
-      $result[] = $clean;
+      $result[$clean['id']] = $clean;
     }
-    config::save('tariffs', json_encode($result), self::PLUGIN);
-    return self::reprice(null, !$_all);
+    $periods = self::tariffPeriods();
+    $priced = false;
+    foreach ($periods as $period) {
+      $priced = $priced || count(array_filter($period['tariffs'], array(__CLASS__, 'isPriced'))) > 0;
+    }
+    $from = $priced ? ($_from === null ? strtotime('today') : intval($_from)) : 0;
+    $index = self::periodAt($periods, $from);
+    if ($periods[$index]['from'] != $from) {
+      foreach ($result as $id => $tariff) {
+        // Premier prix d'un service : rien à protéger, il vaut aussi pour les recharges d'avant
+        if (self::isPriced($tariff) && !(isset($periods[$index]['tariffs'][$id]) && self::isPriced($periods[$index]['tariffs'][$id]))) {
+          $periods[$index]['tariffs'][$id] = $tariff;
+        }
+      }
+      if (self::prices($periods[$index]['tariffs']) == self::prices($result)) {
+        $periods[$index]['tariffs'] = $result;
+        self::savePeriods($periods);
+        return self::reprice(null, true);
+      }
+      array_splice($periods, ++$index, 0, array(array('from' => $from)));
+    }
+    $periods[$index]['tariffs'] = $result;
+    self::savePeriods($periods);
+    return self::reprice(null, false, $from, isset($periods[$index + 1]) ? $periods[$index + 1]['from'] : PHP_INT_MAX) + self::reprice(null, true);
+  }
+
+  /** Supprime une période : les prix de la précédente la remplacent. */
+  public static function removeTariffs($_from) {
+    $periods = self::tariffPeriods();
+    foreach ($periods as $index => $period) {
+      if ($index > 0 && $period['from'] == $_from) {
+        $end = isset($periods[$index + 1]) ? $periods[$index + 1]['from'] : PHP_INT_MAX;
+        array_splice($periods, $index, 1);
+        self::savePeriods($periods);
+        return self::reprice(null, false, $_from, $end);
+      }
+    }
+    throw new Exception(__('Période introuvable', __FILE__));
+  }
+
+  /** Ce qui compte pour comparer deux listes de prix : ni les noms, ni les services sans prix. */
+  private static function prices($_tariffs) {
+    $result = array();
+    foreach (array_filter($_tariffs, array(__CLASS__, 'isPriced')) as $id => $tariff) {
+      unset($tariff['id'], $tariff['name']);
+      ksort($tariff);
+      $result[$id] = $tariff;
+    }
+    ksort($result);
+    return $result;
   }
 
   /** « 22:30-06:30, 12:00-14:00 » => plages en minutes, ou null si le texte est illisible. */
@@ -284,15 +382,11 @@ class epeugeotHistory {
     return max(0, min(50, floatval(config::byKey('chargeLoss', self::PLUGIN, 10)))) / 100;
   }
 
-  /** Coût estimé d'après le tarif du service, ou null s'il manque un prix ou l'énergie. */
+  /** Coût estimé d'après le tarif du service le jour de la recharge, ou null s'il manque un prix ou l'énergie. */
   public static function estimate($_charge) {
-    $tariffs = self::tariffs();
     $energy = self::paidEnergy($_charge);
-    if ($_charge['end_ts'] === null || !isset($tariffs[$_charge['service']])) {
-      return null;
-    }
-    $tariff = $tariffs[$_charge['service']];
-    if (!isset($tariff['kwh']) && !isset($tariff['minute']) && !isset($tariff['session'])) {
+    $tariff = $_charge['end_ts'] === null ? null : self::tariffAt($_charge['service'], $_charge['start_ts']);
+    if ($tariff === null) {
       return null;
     }
     $cost = isset($tariff['session']) ? $tariff['session'] : 0;
@@ -310,10 +404,10 @@ class epeugeotHistory {
   }
 
   /** Recalcule les coûts estimés. Les coûts facturés ou saisis ne changent pas. */
-  public static function reprice($_id = null, $_missing = false) {
+  public static function reprice($_id = null, $_missing = false, $_from = 0, $_to = PHP_INT_MAX) {
     $count = 0;
     $sql = "SELECT * FROM `epeugeot_charge` WHERE (`cost_kind` IS NULL OR `cost_kind` = 'estimated') AND `end_ts` IS NOT NULL" . ($_missing ? ' AND `cost` IS NULL' : '');
-    $rows = $_id === null ? self::query($sql) : self::query($sql . ' AND `id` = :id', array('id' => $_id));
+    $rows = $_id === null ? self::query($sql . ' AND `start_ts` >= :from AND `start_ts` < :to', array('from' => $_from, 'to' => $_to)) : self::query($sql . ' AND `id` = :id', array('id' => $_id));
     foreach ($rows as $charge) {
       $cost = self::estimate($charge);
       self::change('charge', $charge['id'], array('cost' => $cost, 'cost_kind' => $cost === null ? null : 'estimated'));
@@ -843,7 +937,10 @@ class epeugeotHistory {
         self::change('charge', $target['id'], $values);
         $result[$known === null ? 'matched' : 'known']++;
       }
-      self::reprice($target['id']);
+      $same = $known !== null && $known['cost'] !== null && abs($known['billed'] - $row['kwh']) < .001 && (!isset($values['service']) || $values['service'] == $known['service']);
+      if (!$same) {
+        self::reprice($target['id']);
+      }
     }
     return $result;
   }
@@ -1288,7 +1385,6 @@ class epeugeotHistory {
     ksort($balances);
     $eqLogic = eqLogic::byId($_id);
     $capacity = is_object($eqLogic) ? $eqLogic->batteryCapacity() : 0;
-    $price = self::homePrice($_id);
     $left = 0;
     $result = array();
     foreach ($balances as $month => $balance) {
@@ -1297,18 +1393,38 @@ class epeugeotHistory {
       $left = $capacity > 0 ? max(-$capacity, min(0, $balance)) : min(0, $balance);
       $kwh = max(0, $balance) / (1 - $loss);
       if ($kwh >= 1) {
+        $price = self::monthPrice($_id, 'home', $month);
         $result[$month] = array('kwh' => round($kwh, 1), 'cost' => $price === null ? null : round($kwh * $price, 2));
       }
     }
     return $result;
   }
 
-  /** Prix moyen du kWh à la maison, selon la part en heures creuses des recharges déjà vues. */
-  private static function homePrice($_id) {
-    $tariff = self::tariffs()['home'];
-    if (!isset($tariff['kwh'])) {
-      return null;
+  /** Prix moyen du kWh d'un service pendant un mois, même si le prix a changé en cours de mois. */
+  private static function monthPrice($_id, $_service, $_month) {
+    $start = strtotime($_month . '-01');
+    $end = strtotime('+1 month', $start);
+    $cuts = array($start);
+    foreach (self::tariffPeriods() as $period) {
+      if ($period['from'] > $start && $period['from'] < $end) {
+        $cuts[] = $period['from'];
+      }
     }
+    $cuts[] = $end;
+    $total = 0;
+    for ($i = 1; $i < count($cuts); $i++) {
+      $tariff = self::tariffAt($_service, $cuts[$i - 1]);
+      if (!isset($tariff['kwh'])) {
+        return null;
+      }
+      $total += ($_service == 'home' ? self::homePrice($_id, $tariff) : $tariff['kwh']) * ($cuts[$i] - $cuts[$i - 1]);
+    }
+    return $total / ($end - $start);
+  }
+
+  /** Prix moyen du kWh à la maison, selon la part en heures creuses des recharges déjà vues. */
+  private static function homePrice($_id, $_tariff) {
+    $tariff = $_tariff;
     if (!isset($tariff['offpeak'], $tariff['hours'])) {
       return $tariff['kwh'];
     }
@@ -1527,7 +1643,7 @@ class epeugeotHistory {
             $entered[$key] = floatval($manual[$month][$key]);
           }
         }
-        $values = self::complete($_id, $values, $entered);
+        $values = self::complete($_id, $month, $values, $entered);
       }
       $values['unpriced'] = $values['home_unpriced'] + $values['away_unpriced'];
       unset($values['home_unpriced'], $values['away_unpriced']);
@@ -1542,7 +1658,7 @@ class epeugeotHistory {
   }
 
   /** Remplace les valeurs calculées d'un mois par celles saisies à la main, et en déduit ce qui en dépend. */
-  private static function complete($_id, $_values, $_entered) {
+  private static function complete($_id, $_month, $_values, $_entered) {
     $rate = isset($_entered['rate']) ? $_entered['rate'] / 100 : ($_values['measured'] > 0 ? $_values['used'] / $_values['measured'] : 0);
     if (isset($_entered['distance']) || isset($_entered['rate'])) {
       $_values['distance'] = isset($_entered['distance']) ? $_entered['distance'] : $_values['distance'];
@@ -1554,10 +1670,8 @@ class epeugeotHistory {
     foreach (array('home', 'away') as $place) {
       if (isset($_entered[$place . '_kwh'])) {
         $_values[$place . '_kwh'] = $_entered[$place . '_kwh'];
-        // Énergie saisie sans coût : tarif de la configuration
-        $tariffs = self::tariffs();
-        $public = config::byKey('publicService', self::PLUGIN, 'electromob');
-        $price = $place == 'home' ? self::homePrice($_id) : (isset($tariffs[$public]['kwh']) ? $tariffs[$public]['kwh'] : null);
+        // Énergie saisie sans coût : tarif de ce mois-là
+        $price = self::monthPrice($_id, $place == 'home' ? 'home' : config::byKey('publicService', self::PLUGIN, 'electromob'), $_month);
         $_values[$place] = $_values[$place . '_kwh'] * floatval($price);
         $_values[$place . '_unpriced'] = ($price === null && $_values[$place . '_kwh'] > 0) ? 1 : 0;
       }

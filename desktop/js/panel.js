@@ -610,7 +610,7 @@
 
   /* ---------------------------------- Actions --------------------------------- */
 
-  var tabs = ['Trips', 'Charges', 'Months']
+  var tabs = ['Months', 'Trips', 'Charges']
 
   function press(_group, _button) {
     _group.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', button == _button) })

@@ -83,12 +83,18 @@ check('recharge inconnue ajoutée', epeugeotHistory::importCharges($car, array($
 $charges = epeugeotHistory::charges($id, 0, $year[1]);
 check('prix absent : estimé', count($charges) == 3 && $charges[2]['cost'] == 4.2 && $charges[2]['cost_kind'] == 'estimated');
 
-// Tarifs modifiés : les coûts passés ne changent que sur demande
+// Tarifs modifiés : les coûts passés ne changent que si l'on corrige leur période
 $new = array(array('id' => 'electromob', 'name' => 'Electro-Mob', 'kwh' => '1'));
 epeugeotHistory::saveTariffs($new);
 check('coût passé conservé', epeugeotHistory::charges($id, 0, $year[1])[2]['cost'] == 4.2);
-epeugeotHistory::saveTariffs($new, true);
-check('coût recalculé sur demande', epeugeotHistory::charges($id, 0, $year[1])[2]['cost'] == 8 && epeugeotHistory::charges($id, 0, $year[1])[0]['cost'] == 7.1);
+epeugeotHistory::reprice();
+check('coût passé conservé, même recalculé', epeugeotHistory::charges($id, 0, $year[1])[2]['cost'] == 4.2);
+epeugeotHistory::importCharges($car, array($old), 'electromob');
+check('coût passé conservé après un relevé', epeugeotHistory::charges($id, 0, $year[1])[2]['cost'] == 4.2);
+epeugeotHistory::removeTariffs(strtotime('today'));
+check('période supprimée', count(epeugeotHistory::tariffPeriods()) == 1 && epeugeotHistory::charges($id, 0, $year[1])[2]['cost'] == 4.2);
+epeugeotHistory::saveTariffs($new, 0);
+check('erreur de saisie corrigée', epeugeotHistory::charges($id, 0, $year[1])[2]['cost'] == 8 && epeugeotHistory::charges($id, 0, $year[1])[0]['cost'] == 7.1);
 epeugeotHistory::editCharge($id, $charges[2]['id'], array('hidden' => 1));
 epeugeotHistory::importCharges($car, array($old), 'electromob');
 check('recharge retirée', count(epeugeotHistory::charges($id, 0, $year[1])) == 2);

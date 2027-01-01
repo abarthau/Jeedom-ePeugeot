@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.5
+
+- **Prix datés** : un nouveau tarif ne change plus rien au passé, ni pour les recharges, ni pour les mois estimés. Il compte à partir d'aujourd'hui ou de la date de votre choix.
+- Les prix d'une ancienne période peuvent être saisis ou corrigés à part, par exemple pour des trajets importés.
+- Panneau : l'onglet **Bilans** est le premier et s'ouvre par défaut.
+
 ## 1.3.4
 
 - Widgets : les photos du véhicule en double sont retirées de la liste. Cliquez sur **Synchroniser** pour les nettoyer ; vos widgets gardent leur image.

@@ -53,14 +53,26 @@ try {
       ajax::success();
       break;
     case 'tariffs':
-      ajax::success(array('tariffs' => array_values(epeugeotHistory::tariffs()), 'public' => config::byKey('publicService', 'epeugeot', 'electromob'), 'home' => epeugeotHistory::home() !== null));
+      $periods = array();
+      foreach (epeugeotHistory::tariffPeriods() as $period) {
+        $periods[] = array('from' => $period['from'] == 0 ? '' : date('Y-m-d', $period['from']), 'tariffs' => array_values($period['tariffs']));
+      }
+      ajax::success(array('tariffs' => array_values(epeugeotHistory::tariffs()), 'periods' => $periods, 'today' => date('Y-m-d'), 'public' => config::byKey('publicService', 'epeugeot', 'electromob'), 'home' => epeugeotHistory::home() !== null));
       break;
     case 'saveTariffs':
-      $count = epeugeotHistory::saveTariffs(json_decode(init('tariffs'), true) ?: array(), init('all') == 1);
+      // « start » : prix de la première période, sans date de début
+      $from = init('from') == 'start' ? 0 : strtotime(init('from', date('Y-m-d')) . ' 00:00:00');
+      if ($from === false || ($from != 0 && ($from < strtotime('2010-01-01') || $from > strtotime('+1 year')))) {
+        throw new Exception(__('Date de début incorrecte', __FILE__));
+      }
+      $count = epeugeotHistory::saveTariffs(json_decode(init('tariffs'), true) ?: array(), $from);
       if (array_key_exists(init('public'), epeugeotHistory::tariffs())) {
         config::save('publicService', init('public'), 'epeugeot');
       }
       ajax::success($count);
+      break;
+    case 'removeTariffs':
+      ajax::success(epeugeotHistory::removeTariffs(strtotime(init('from') . ' 00:00:00')));
       break;
     case 'testNotify':
       $vehicle = eqLogic::byId(init('id'));

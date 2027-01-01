@@ -26,6 +26,7 @@ $refused = function ($_month, $_values) use ($id) {
     return true;
   }
 };
+config::save('tariffs', '', 'epeugeot');
 epeugeotHistory::saveTariffs(array(array('id' => 'home', 'name' => 'Domicile', 'kwh' => '0,2'), array('id' => 'electromob', 'name' => 'Electro-Mob', 'kwh' => '0,4')));
 config::$data['publicService'] = 'electromob';
 

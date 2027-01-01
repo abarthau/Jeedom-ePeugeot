@@ -4,6 +4,7 @@ if (PHP_SAPI != 'cli') {
   exit;
 }
 $hours = function ($_hours) {
+  config::save('tariffs', '', 'epeugeot');
   epeugeotHistory::saveTariffs(array(array('id' => 'home', 'name' => 'Domicile', 'kwh' => '0,2', 'offpeak' => '0,1', 'hours' => $_hours)));
 };
 $end = function ($_date) {

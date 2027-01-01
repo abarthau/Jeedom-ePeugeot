@@ -60,7 +60,7 @@ Les cinq cases résument la période :
 | Coût des recharges | Prix de ces kWh, à la maison et dans les services. |
 | Coût pour 100 km | Coût des recharges divisé par la distance. Sur une période courte, il varie beaucoup : une recharge peut servir à des trajets d'une autre période. |
 
-Trois onglets donnent ensuite le détail : **Trajets** (carte et liste ; cliquez sur un trajet pour ne voir que lui), **Recharges** (lieu, énergie et coût, à corriger si besoin) et **Bilans** (graphiques et tableau, sur la durée de votre choix).
+Trois onglets donnent ensuite le détail : **Bilans** (graphiques et tableau, sur la durée de votre choix), **Trajets** (carte et liste ; cliquez sur un trajet pour ne voir que lui) et **Recharges** (lieu, énergie et coût, à corriger si besoin).
 
 - **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.
 - **Tracé** : il relie le départ, l'arrivée et les positions relevées entre les deux par des lignes droites. Il ne suit donc pas exactement les routes.
@@ -117,7 +117,7 @@ Dans l'onglet **Bilans**, sous le tableau, un administrateur peut ouvrir **Compl
 
 - Une valeur saisie remplace celle du mois. Une case vide garde la valeur calculée, affichée en gris.
 - Un crayon signale chaque valeur saisie. **Revenir aux valeurs calculées** les efface toutes pour ce mois.
-- Si vous donnez les kWh sans le coût, il est calculé avec vos tarifs actuels.
+- Si vous donnez les kWh sans le coût, il est calculé avec vos tarifs de ce mois-là.
 - Seuls les mois terminés sont modifiables. Les bilans de l'année et les graphiques sont mis à jour.
 - Ces valeurs sont conservées même si vous limitez la durée de l'historique.
 
@@ -158,6 +158,16 @@ Le plugin ne connaît aucun prix. Dans la configuration, partie **Combien coûte
 
 Cliquez ensuite sur **Enregistrer mes prix** : le bouton **Sauvegarder** de Jeedom ne les enregistre pas.
 
+### Quand un prix change
+
+Chaque recharge garde le prix valable le jour où elle a eu lieu. Dans la même partie de la configuration :
+
+- **Mes prix changent** : donnez la date de début, puis les nouveaux prix. Les recharges d'avant ne bougent pas.
+- Pour ajouter d'anciens prix, choisissez aussi **Mes prix changent**, avec une date de début passée. Ils s'arrêtent au début de la période suivante.
+- **Corriger les prix...** : choisissez une période pour réparer une erreur de saisie. Seuls ses coûts estimés sont recalculés.
+
+Un prix facturé par le service ou un coût saisi à la main n'est jamais recalculé.
+
 L'énergie estimée dépend de la **capacité utile** de la batterie. Si la valeur annoncée par Peugeot est absente ou fausse, saisissez-la dans la page de l'équipement.
 
 ### Mesurer les recharges à la maison avec un compteur
@@ -182,7 +192,7 @@ Peugeot ne signale pas toujours les charges courtes. Cochez **Ajouter seul les r
 - Les mois couverts par le compteur n'utilisent plus l'estimation tirée des trajets.
 - Jeedom réduit l'historique ancien, souvent à une valeur par heure : les horaires sont alors exacts à une heure près.
 - Un compteur relevé une seule fois par jour ne permet pas de retrouver les recharges.
-- Les coûts sont calculés avec vos tarifs actuels.
+- Les coûts sont calculés avec vos tarifs du jour de la recharge.
 
 ### Compte de recharge EVC-net (Electro-Mob, 50five...)
 

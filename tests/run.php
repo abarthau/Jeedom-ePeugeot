@@ -134,6 +134,7 @@ require __DIR__ . '/helps.php';
 require __DIR__ . '/notify.php';
 require __DIR__ . '/meter.php';
 require __DIR__ . '/import.php';
+require __DIR__ . '/tariffs.php';
 require __DIR__ . '/inspection.php';
 require __DIR__ . '/attribution.php';
 require __DIR__ . '/months.php';
