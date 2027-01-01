@@ -33,7 +33,6 @@ Trop de codes PIN erronés bloquent le compte. Le nombre d'appareils associés e
 |---|---|
 | Intervalle de lecture | 300 s par défaut. En charge, en route ou en climatisation, la lecture passe à 120 s au plus. |
 | Réveil pendant la charge | Demande des valeurs fraîches au véhicule toutes les 15 min pendant la charge. 0 pour désactiver. |
-
 | Rayon du domicile | 200 m par défaut autour de la position de Jeedom (**Réglages → Système → Configuration → Informations**). Une recharge dans ce rayon prend le tarif du domicile. |
 | Pertes en charge lente | 10 % par défaut : le compteur délivre plus que ce que la batterie reçoit. |
 | Enregistrer les positions | Nécessaire au tracé des trajets. |
@@ -42,6 +41,8 @@ Trop de codes PIN erronés bloquent le compte. Le nombre d'appareils associés e
 ## Trajets et recharges
 
 Le panneau affiche la carte des trajets, la liste des trajets et des recharges, et les bilans par mois et par année. Ouvrez-le depuis la page du plugin (**Trajets et recharges**) ou en cliquant sur la photo de la tuile. Pour l'avoir aussi dans le menu **Accueil**, cochez **Afficher le panneau desktop** dans la configuration du plugin.
+
+![Le panneau Trajets et recharges](../images/panel.png)
 
 - **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.
 - **Tracé** : il relie le départ, l'arrivée et les positions relevées entre les deux par des lignes droites. Il ne suit donc pas exactement les routes.
@@ -62,6 +63,12 @@ Un service choisi à la main dans le panneau n'est jamais changé.
 
 **Avant l'installation**, le plugin calcule un total par mois, signalé par « ≈ » : énergie consommée par les trajets, moins énergie délivrée par les services. Ce calcul ne voit pas la climatisation à l'arrêt ni une recharge payée par un autre moyen. Il utilise votre prix actuel, et la part d'heures creuses des recharges déjà vues à la maison ; tant qu'il n'y en a aucune, le prix des heures pleines. Il demande que Peugeot fournisse l'historique des trajets et que le compte de recharge ait été relevé.
 
+### Graphiques
+
+Chaque barre indique sa valeur : les kilomètres du mois, et le coût des recharges à la maison et à l'extérieur.
+
+![Distance et coût par mois](../images/charts.png)
+
 ### Coût des recharges
 
 | Mention | Signification |
@@ -77,6 +84,8 @@ Le plugin ne connaît aucun prix. Dans la configuration, partie **Combien coûte
 | À la maison | Prix du kWh TTC, et heures creuses si vous en avez | Facture d'électricité |
 | Carte Electro-Mob, compte connecté | Rien | Le prix est lu sur le site |
 | Autres bornes | Prix du réseau, le plus souvent au kWh | Application du réseau |
+
+![Les prix à la maison, avec heures creuses](../images/prices.png)
 
 Cliquez ensuite sur **Enregistrer mes prix** : le bouton **Sauvegarder** de Jeedom ne les enregistre pas.
 
@@ -127,13 +136,15 @@ Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en 
 | Démarrer / Arrêter la climatisation | Véhicule à l'arrêt, verrouillé, batterie suffisante (environ 20 %) ou en charge. |
 | Verrouiller / Déverrouiller, feux, klaxon | Demandent Connect Plus ou Remote Control. Déverrouillage et klaxon demandent confirmation. |
 
+![La tuile](../images/tile.png)
+
 L'info **Dernière commande** suit chaque ordre : envoyée, réveil du véhicule, réussie, ou la raison de l'échec. La réponse peut prendre deux minutes.
 
 La limite de charge dépend des lectures : la charge peut dépasser le niveau choisi de quelques pour cent. Jeedom et le démon doivent rester allumés.
 
 ### Widgets pour les Designs
 
-![Les six widgets](../images/widgets.png)
+![Les six widgets en action](../images/widgets.gif)
 
 1. Dans la page du plugin, cliquez sur **Ajouter un widget**. Ses réglages s'ouvrent.
 2. Choisissez le **widget à afficher** : jauge batterie, charge, climatisation, coût du mois, silhouette ou bandeau compact. L'aperçu se met à jour aussitôt.
@@ -141,11 +152,15 @@ La limite de charge dépend des lectures : la charge peut dépasser le niveau ch
 4. Choisissez la couleur du texte selon le fond de votre Design, puis sauvegardez.
 5. Dans votre Design, passez en mode édition, puis clic droit > **Ajouter équipement**, et choisissez le widget. Il est dans le même objet que le véhicule.
 
+![Choix du widget](../images/widget-choice.gif)
+
 Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. Pour l'agrandir, réglez sa taille ou son zoom dans les paramètres d'affichage du Design.
 
 ### Arrêter la charge à la fin des heures creuses
 
 Cochez l'option sur la tuile : elle affiche la date et l'heure de l'arrêt. Il faut avoir saisi vos heures creuses dans la configuration et activé les commandes à distance.
+
+![L'option sur la tuile](../images/tile.gif)
 
 - L'arrêt a lieu à la fin des heures creuses en cours, ou des prochaines. Avec deux plages par jour, c'est la première qui se termine.
 - L'option sert **une seule fois**, puis se décoche. Pour l'avoir chaque soir, appelez **Arrêter la charge en fin d'heures creuses** dans un scénario.

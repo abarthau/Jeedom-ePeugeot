@@ -23,15 +23,28 @@
 - **Trajets et recharges** : carte, historique, bilans mensuels et coût aux 100 km.
 - **Coût des recharges** : domicile avec heures creuses, services publics, relevé automatique des comptes EVC-net (Electro-Mob...) et import CSV.
 - **Équipement pour le compte de recharge** : recharge en cours, dernière recharge, énergie et coût du mois et de l'année.
-- **Tuile dédiée** : photo, niveau, état de la charge, boutons et limite de charge.
+- **Tuile dédiée** : photo, niveau, état de la charge, boutons, limite de charge et arrêt en fin d'heures creuses.
+- **Widgets pour les Designs** : six modèles à fond transparent, avec les photos Peugeot du véhicule.
 
 Seules les informations réellement fournies par le véhicule sont créées.
 
 ## Aperçu
 
-| Tuile | Trajets et recharges |
-|:---:|:---:|
-| <img src="docs/images/tile.png" width="230" alt="Tuile : batterie, charge, boutons et limite de charge"> | <img src="docs/images/panel.png" width="560" alt="Panneau : carte des trajets, recharges, coûts et bilans mensuels"> |
+### La tuile du Dashboard
+
+<p align="center"><img src="docs/images/tile.gif" alt="Tuile : arrêt de la charge en fin d'heures creuses, climatisation et batterie qui se remplit"></p>
+
+### Six widgets transparents pour les Designs
+
+<p align="center"><img src="docs/images/widgets.gif" alt="Jauge batterie, charge, climatisation, coût du mois, silhouette et bandeau compact"></p>
+
+Le widget se choisit dans l'interface, avec un aperçu immédiat :
+
+<p align="center"><img src="docs/images/widget-choice.gif" width="550" alt="Choix du widget et de la couleur du texte"></p>
+
+### Trajets, recharges et coûts
+
+<p align="center"><img src="docs/images/panel.png" width="800" alt="Panneau : carte des trajets, recharges, coûts et graphiques mensuels"></p>
 
 Captures réalisées avec des données simulées. Fond de carte © contributeurs OpenStreetMap.
 
