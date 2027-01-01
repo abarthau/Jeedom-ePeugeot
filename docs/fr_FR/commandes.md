@@ -33,7 +33,9 @@ Ces explications sont aussi dans le plugin : ouvrez votre véhicule, puis l'ongl
 | Vitesse de charge (km/h) | Info | Kilomètres d'autonomie gagnés par heure de charge. |
 | Temps de charge restant (min) | Info | Temps estimé par la voiture avant la fin de la charge. |
 | Fin de charge estimée | Info | Date et heure prévues de la fin de la charge. |
-| Heure de charge différée | Info | Heure à laquelle la voiture commencera à charger si elle est branchée en charge différée. |
+| Heure de charge différée | Info | Heure réglée dans la voiture. Elle est donnée même prise débranchée : regardez Charge programmée pour savoir si la charge partira. |
+| Charge programmée | Info | 1 si la prise est branchée et que la voiture attend l'heure réglée pour charger toute seule. |
+| Départ de la charge | Info | La même chose en clair : programmée à 22:30, prise non branchée, en charge, charge terminée, ou départ non confirmé. |
 | Programmer la charge | **Action** | Change l'heure de la charge différée. Écrivez l'heure dans le message, par exemple 22:30. |
 | Limite de charge (%) | Info | Niveau auquel Jeedom arrêtera la charge. 100 % : pas de limite. |
 | Régler la limite de charge | **Action** | Choisit ce niveau. Jeedom doit rester allumé, et la charge peut le dépasser de quelques pour cent. |

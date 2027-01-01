@@ -360,6 +360,11 @@ class Daemon:
 
     def send_values(self, vehicle, values):
         vehicle.values.update(values)
+        # Déduit de l'ensemble : un événement temps réel ne contient que ce qui a changé
+        plan = mapper.charge_plan(vehicle.values)
+        if any(vehicle.values.get(name) != value for name, value in plan.items()):
+            vehicle.values.update(plan)
+            values = dict(values, **plan)
         self.jeedom.post({'type': 'update', 'vin': vehicle.vin, 'values': values})
 
     def apply_charge_limit(self, vehicle):

@@ -200,7 +200,8 @@
           ['{{État}}', value('charging_status')],
           ['{{Vitesse}}', on('charging') ? measure('charging_rate', 'km/h') : ''],
           ['{{Temps restant}}', on('charging') && Number(value('charging_remaining')) > 0 ? minutes(value('charging_remaining')) : ''],
-          ['{{Départ différé}}', value('charge_start_time')],
+          ['{{Départ}}', on('plugged') && !on('charging') ? value('charge_plan') : ''],
+          ['{{Heure réglée}}', value('charge_start_time')],
           ['{{Dernière recharge}}', [measure('last_charge_energy', 'kWh', 1), has('last_charge_cost') ? euros(Number(value('last_charge_cost'))) : ''].filter(Boolean).join(' · ')]
         ])
         section('{{Batterie}}', [
@@ -249,7 +250,7 @@
         var end = value('charging_end') !== '' ? '{{fin}} ' + String(value('charging_end')).split(' ').pop() : ''
         text('level', has('battery_level') ? level + ' %' : '–')
         text('range', has('autonomy') ? value('autonomy') + ' km' : '')
-        var idle = on('moving') ? '{{En route}}' : on('plugged') ? '{{Branchée}}' : has('plugged') ? '{{Non branchée}}' : ''
+        var idle = on('moving') ? '{{En route}}' : on('charge_scheduled') ? '{{Charge}} ' + value('charge_plan').toLowerCase() : on('plugged') ? value('charge_plan') || '{{Branchée}}' : has('plugged') ? '{{Non branchée}}' : ''
         text('state', charging ? '{{En charge}}' + (end ? ' · ' + end : '') : idle)
         if (find('bolt')) find('bolt').hidden = !charging
         body.querySelectorAll('.epwArc, .epwFill').forEach(function(_mark) {

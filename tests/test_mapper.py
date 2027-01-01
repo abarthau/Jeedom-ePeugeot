@@ -83,6 +83,22 @@ class MapperTest(unittest.TestCase):
                           values['doors_open'], values['precond']), (1, 1, 1, 1, 1, 1))
         self.assertNotIn('locked', mapper.map_event({'doors_state': {'doors_locking_state': 7}}))
 
+    def test_charge_plan(self):
+        def plan(**values):
+            result = mapper.charge_plan(dict({'plugged': 1, 'charging': 0, 'charge_start_time': '22:30'}, **values))
+            return result['charge_scheduled'], result['charge_plan']
+
+        self.assertEqual(plan(charging_status='Arrêtée'), (1, 'Programmée à 22:30'))
+        self.assertEqual(plan(charging_status='Arrêtée', charge_start_time='00:00'), (1, 'Programmée à 00:00'))
+        self.assertEqual(plan(charging_status='Arrêtée', charge_start_time=None), (0, 'Branchée, départ non confirmé'))
+        # L'heure est toujours donnée : elle ne prouve rien sans la prise ni l'attente
+        self.assertEqual(plan(charging_status='Arrêtée', plugged=0), (0, 'Prise non branchée'))
+        self.assertEqual(plan(charging_status='Inactive'), (0, 'Branchée, départ non confirmé'))
+        self.assertEqual(plan(charging_status='Terminée'), (0, 'Charge terminée'))
+        self.assertEqual(plan(charging_status='En échec'), (0, 'Charge en échec'))
+        self.assertEqual(plan(charging_status='En charge', charging=1), (0, 'En charge'))
+        self.assertEqual(mapper.charge_plan({}), {})
+
     def test_trip(self):
         values = mapper.map_trip({'distance': 30.04, 'duration': 1800, 'kinetic': {'avgSpeed': 16.7, 'maxSpeed': 110},
                                   'energyConsumptions': [{'type': 'Electric', 'consumption': 5400, 'avgConsumption': 18000}]})

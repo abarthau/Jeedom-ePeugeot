@@ -176,6 +176,15 @@ Le widget **Complet** réunit presque toutes les infos et commandes. Il n'affich
 
 Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. Pour l'agrandir, réglez sa taille ou son zoom dans les paramètres d'affichage du Design.
 
+### Savoir si la charge partira toute seule
+
+L'info **Charge programmée** passe à 1 quand les trois conditions sont réunies : la prise est branchée, la voiture est en attente, et une heure est réglée au tableau de bord. **Départ de la charge** dit la même chose en clair, par exemple « Programmée à 22:30 ».
+
+- L'heure seule ne suffit pas : Peugeot la donne même quand la prise est débranchée.
+- « Branchée, départ non confirmé » : le câble est branché, mais la voiture n'annonce pas qu'elle attend son heure. Vérifiez au tableau de bord, ou utilisez **Réveiller le véhicule** pour relire son état.
+- Après une charge arrêtée par la borne, la voiture peut aussi se dire en attente : Peugeot ne distingue pas les deux cas.
+- Exemple de scénario : à 22 h, si **À la maison** vaut 1 et **Charge programmée** vaut 0, envoyez-vous une notification.
+
 ### Arrêter la charge à la fin des heures creuses
 
 Cochez l'option sur la tuile : elle affiche la date et l'heure de l'arrêt. Il faut avoir saisi vos heures creuses dans la configuration et activé les commandes à distance.

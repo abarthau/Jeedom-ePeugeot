@@ -107,7 +107,7 @@
         }
         if (on('moving')) return '{{En route}}'
         if (on('ignition')) return '{{Contact mis}}'
-        if (on('plugged')) return '{{Branchée, pas en charge}}' + (has('charge_start_time') ? ' · {{départ à}} ' + value('charge_start_time') : '')
+        if (on('plugged')) return on('charge_scheduled') ? '{{Branchée}} · {{charge}} ' + value('charge_plan').toLowerCase() : value('charge_plan') || '{{Branchée, pas en charge}}'
         return has('battery_level') ? '{{Stationnée}}' : '{{En attente des données}}'
       }
 

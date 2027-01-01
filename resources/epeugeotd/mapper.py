@@ -215,6 +215,31 @@ def map_status(status):
     return values, stamps
 
 
+def charge_plan(values):
+    """La charge partira-t-elle seule à l'heure réglée dans le véhicule ?
+
+    Peugeot donne toujours l'heure, même prise débranchée ou charge immédiate : elle ne suffit donc pas.
+    « Stopped » est l'état d'un véhicule branché qui attend son heure.
+    """
+    if values.get('plugged') is None:
+        return {}
+    status, start = values.get('charging_status'), values.get('charge_start_time')
+    scheduled = False
+    if not values['plugged']:
+        text = 'Prise non branchée'
+    elif values.get('charging'):
+        text = 'En charge'
+    elif status == CHARGING_STATUS['Finished']:
+        text = 'Charge terminée'
+    elif status == CHARGING_STATUS['Failure']:
+        text = 'Charge en échec'
+    elif status == CHARGING_STATUS['Stopped'] and start:
+        text, scheduled = f'Programmée à {start}', True
+    else:
+        text = 'Branchée, départ non confirmé'
+    return {'charge_scheduled': 1 if scheduled else 0, 'charge_plan': text}
+
+
 def map_event(event):
     """Partie fiable d'un événement temps réel. Le niveau de batterie n'en fait pas partie : il est souvent en retard."""
     values = {}

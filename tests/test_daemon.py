@@ -186,6 +186,17 @@ class DaemonTest(unittest.TestCase):
         with self.assertRaisesRegex(psa.PsaError, 'Trop de réveils'):
             self.daemon.handle({'action': 'command', 'vin': VIN, 'cmd': 'wakeup'})
 
+    def test_charge_plan_follows_events(self):
+        self.login()
+        vehicle = self.daemon.vehicles[VIN]
+        sent = lambda: [m['values'] for m in self.api.messages if m['type'] == 'update'][-1]
+        self.daemon.send_values(vehicle, {'plugged': 1, 'charging': 0, 'charging_status': 'Arrêtée', 'charge_start_time': '22:30'})
+        self.assertEqual((sent()['charge_scheduled'], sent()['charge_plan']), (1, 'Programmée à 22:30'))
+        self.daemon.send_values(vehicle, {'mileage': 12})
+        self.assertNotIn('charge_plan', sent())
+        self.daemon.send_values(vehicle, {'plugged': 0})
+        self.assertEqual((sent()['charge_scheduled'], sent()['charge_plan']), (0, 'Prise non branchée'))
+
     def test_events(self):
         self.login()
         wait(lambda: len(self.broker.topics) == 2)

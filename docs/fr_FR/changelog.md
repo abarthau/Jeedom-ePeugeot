@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- Nouvelles infos **Charge programmée** (oui ou non) et **Départ de la charge** (en clair) : elles indiquent si la prise est branchée et si la charge partira toute seule à l'heure réglée dans le véhicule. Affichées aussi sur la tuile et les widgets.
+
 ## 1.3.1
 
 - Panneau : **Compléter un mois** permet de saisir les km, les kWh et les coûts d'un mois passé que le plugin n'a pas pu récupérer.

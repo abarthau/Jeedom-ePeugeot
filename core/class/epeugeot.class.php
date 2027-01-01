@@ -665,6 +665,8 @@ class epeugeot extends eqLogic {
       'charging_remaining' => array('Temps de charge restant', 'numeric', array('unite' => 'min')),
       'charging_end' => array('Fin de charge estimée', 'string', array()),
       'charge_start_time' => array('Heure de charge différée', 'string', array()),
+      'charge_scheduled' => array('Charge programmée', 'binary', array()),
+      'charge_plan' => array('Départ de la charge', 'string', array()),
       'charge_limit' => array('Limite de charge', 'numeric', array('unite' => '%', 'min' => 50, 'max' => 100)),
       'charging_type' => array('Limite de charge du véhicule', 'string', $hidden),
       'offpeak_stop' => array('Arrêt en fin d\'heures creuses', 'binary', array()),
@@ -812,7 +814,9 @@ class epeugeot extends eqLogic {
       'charging_rate' => __('Kilomètres d\'autonomie gagnés par heure de charge.', __FILE__),
       'charging_remaining' => __('Temps estimé par la voiture avant la fin de la charge.', __FILE__),
       'charging_end' => __('Date et heure prévues de la fin de la charge.', __FILE__),
-      'charge_start_time' => __('Heure à laquelle la voiture commencera à charger si elle est branchée en charge différée.', __FILE__),
+      'charge_start_time' => __('Heure réglée dans la voiture. Elle est donnée même prise débranchée : regardez Charge programmée pour savoir si la charge partira.', __FILE__),
+      'charge_scheduled' => __('1 si la prise est branchée et que la voiture attend l\'heure réglée pour charger toute seule.', __FILE__),
+      'charge_plan' => __('La même chose en clair : programmée à 22:30, prise non branchée, en charge, charge terminée, ou départ non confirmé.', __FILE__),
       'charge_start_time_set' => __('Change l\'heure de la charge différée. Écrivez l\'heure dans le message, par exemple 22:30.', __FILE__),
       'charge_limit' => __('Niveau auquel Jeedom arrêtera la charge. 100 % : pas de limite.', __FILE__),
       'charge_limit_set' => __('Choisit ce niveau. Jeedom doit rester allumé, et la charge peut le dépasser de quelques pour cent.', __FILE__),
@@ -921,7 +925,7 @@ class epeugeot extends eqLogic {
     return array(
       'Batterie' => array('battery_level', 'autonomy', 'battery_energy', 'battery_capacity', 'battery_soh', 'battery_resistance', 'battery_12v'),
       'Charge' => array('plugged', 'charging', 'charge_start', 'charge_stop', 'charging_status', 'charging_mode', 'charging_rate', 'charging_remaining', 'charging_end',
-        'charge_start_time', 'charge_start_time_set', 'charge_limit', 'charge_limit_set',
+        'charge_start_time', 'charge_scheduled', 'charge_plan', 'charge_start_time_set', 'charge_limit', 'charge_limit_set',
         'offpeak_stop', 'offpeak_stop_at', 'offpeak_stop_on', 'offpeak_stop_off', 'charging_type', 'charge_daily', 'charge_trip',
         'last_charge_energy', 'last_charge_cost', 'month_cost',
         'month_home_energy', 'month_home_cost', 'year_cost', 'year_home_energy', 'year_home_cost'),
@@ -1099,10 +1103,10 @@ class epeugeot extends eqLogic {
   }
 
   /** Seules informations envoyées aux pages par la tuile et les widgets : la position du véhicule n'en fait pas partie. */
-  const TILE_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_start_time', 'charge_limit', 'plugged',
+  const TILE_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_scheduled', 'charge_plan', 'charge_limit', 'plugged',
     'offpeak_stop', 'offpeak_stop_at', 'moving', 'ignition', 'locked', 'doors_open', 'alerts', 'precond', 'outside_temp', 'at_home', 'home_distance',
     'mileage', 'command_status', 'updated_at', 'online');
-  const WIDGET_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_limit', 'plugged', 'offpeak_stop',
+  const WIDGET_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_end', 'charge_scheduled', 'charge_plan', 'charge_limit', 'plugged', 'offpeak_stop',
     'offpeak_stop_at', 'moving', 'locked', 'precond', 'outside_temp', 'at_home', 'home_distance', 'command_status', 'month_cost', 'month_home_cost');
   const FULL_INFOS = array('charging_status', 'charging_remaining', 'charge_start_time', 'battery_energy', 'battery_soh', 'battery_12v', 'last_charge_energy',
     'last_charge_cost', 'doors_open', 'door_driver', 'door_passenger', 'door_rear_left', 'door_rear_right', 'door_trunk', 'door_rear_window', 'door_roof_window',
