@@ -222,10 +222,19 @@ Pendant la charge, la tuile et les widgets **Charge** et **Complet** affichent l
 Pour recevoir un message à la fin :
 
 1. Ouvrez votre véhicule dans la page du plugin.
-2. Dans **Prévenir en fin de charge**, choisissez la commande qui envoie le message : application mobile Jeedom, mail, Telegram...
+2. Dans **Envoyer les notifications par**, choisissez la commande qui envoie le message : application mobile Jeedom, mail, Telegram...
 3. Sauvegardez, puis cliquez sur **Essayer**.
 
 Le message part quand la voiture annonce la fin, ou quand la limite de charge choisie est atteinte, avec quelques minutes de retard au plus en temps normal. Rien n'est envoyé si vous débranchez avant la fin, ni pour un simple complément de moins de 3 %. Pour une action plus complète, utilisez l'info **Charge terminée** comme déclencheur d'un scénario.
+
+### Être prévenu avant le contrôle technique
+
+Dans la page du véhicule, remplissez **Dernier contrôle technique**. Si le véhicule n'en a pas encore passé, remplissez plutôt **Première mise en circulation** (case B de la carte grise).
+
+- Le plugin compte 4 ans après la mise en circulation pour le premier contrôle, puis 2 ans entre deux contrôles : c'est la règle française pour une voiture particulière. L'intervalle se change, par exemple pour un autre pays.
+- Un message part 30 jours avant la date limite (délai réglable), une semaine avant, puis si la date est dépassée. Il est envoyé à partir de 9 h par la commande choisie dans **Envoyer les notifications par**, ou à défaut dans le centre de messages de Jeedom.
+- Après chaque contrôle, mettez la date à jour. En cas de contre-visite ou de validité réduite, fiez-vous à la date inscrite sur le procès-verbal.
+- Les infos **Prochain contrôle technique** et **Contrôle technique dans (jours)** peuvent servir dans un scénario, et la date s'affiche sur le widget **Complet**.
 
 ### Arrêter la charge à la fin des heures creuses
 

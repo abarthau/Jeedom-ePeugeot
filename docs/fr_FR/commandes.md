@@ -140,6 +140,8 @@ Ces explications sont aussi dans le plugin : ouvrez votre véhicule, puis l'ongl
 | Liste des alertes | Info | Texte de ces alertes. |
 | Entretien dans (km) (km) | Info | Kilomètres restants avant la prochaine révision. |
 | Entretien dans (jours) (j) | Info | Jours restants avant la prochaine révision. |
+| Prochain contrôle technique | Info | Date limite du prochain contrôle technique, calculée d'après les dates saisies dans l'équipement. |
+| Contrôle technique dans (jours) (j) | Info | Jours restants avant cette date limite. Négatif si elle est dépassée. |
 
 ### Liaison
 

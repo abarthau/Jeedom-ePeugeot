@@ -248,7 +248,8 @@
         ])
         section('{{Entretien}}', [
           ['alerts', '{{Alertes}}', has('alerts') ? (alerts ? value('alerts_list') || value('alerts') : '{{Aucune}}') : '', alerts],
-          ['maintenance', '{{Prochain}}', [measure('maintenance_km', 'km'), measure('maintenance_days', '{{jours}}')].filter(Boolean).join(' · ')]
+          ['maintenance', '{{Prochain}}', [measure('maintenance_km', 'km'), measure('maintenance_days', '{{jours}}')].filter(Boolean).join(' · ')],
+          ['inspection', '{{Contrôle technique}}', value('inspection_date'), has('inspection_days') && Number(value('inspection_days')) <= 30]
         ])
         var foot = []
         if (has('command_status') && shown('status')) foot.push('{{Dernière commande}} : ' + value('command_status'))

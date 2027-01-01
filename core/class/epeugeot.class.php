@@ -314,7 +314,7 @@ class epeugeot extends eqLogic {
         __('Conduite', __FILE__) => array('ignition' => __('Contact', __FILE__), 'speed' => __('Vitesse', __FILE__), 'place' => __('Lieu', __FILE__), 'mileage' => __('Compteur', __FILE__),
           'month_distance' => __('Distance du mois', __FILE__), 'trip' => __('Dernier trajet', __FILE__), 'consumption' => __('Consommation', __FILE__)),
         __('Coûts', __FILE__) => array('month_cost' => __('Ce mois', __FILE__), 'month_home' => __('Ce mois, maison', __FILE__), 'year_cost' => __('Cette année', __FILE__), 'year_home' => __('Cette année, maison', __FILE__)),
-        __('Entretien', __FILE__) => array('alerts' => __('Alertes', __FILE__), 'maintenance' => __('Prochain entretien', __FILE__)),
+        __('Entretien', __FILE__) => array('alerts' => __('Alertes', __FILE__), 'maintenance' => __('Prochain entretien', __FILE__), 'inspection' => __('Contrôle technique', __FILE__)),
         __('En bas', __FILE__) => array('status' => __('Dernière commande', __FILE__), 'updated' => __('Date des données', __FILE__)),
       ),
     );
@@ -503,6 +503,16 @@ class epeugeot extends eqLogic {
       } catch (Throwable $e) {
         // Pas d'erreur chaque minute dans le journal : le bouton « Vérifier » et la fin de la recharge la signalent
         log::add(__CLASS__, 'debug', $e->getMessage());
+      }
+    }
+    // Rappels une fois par jour, à une heure raisonnable. Jeedom éteint à 9 h : ils partent à son retour
+    if (date('G') >= 9 && config::byKey('reminderDay', __CLASS__, '') != date('Y-m-d')) {
+      config::save('reminderDay', date('Y-m-d'), __CLASS__);
+      foreach (self::vehicles() as $eqLogic) {
+        if ($eqLogic->getIsEnable() == 1) {
+          $eqLogic->updateInspection();
+          $eqLogic->remindInspection();
+        }
       }
     }
   }
@@ -700,6 +710,9 @@ class epeugeot extends eqLogic {
   }
 
   public function preSave() {
+    if ((string) $this->getConfiguration('inspectionDate') > date('Y-m-d')) {
+      throw new Exception(__('Dernier contrôle technique : indiquez la date du contrôle déjà passé, pas celle du prochain', __FILE__));
+    }
     // Le widget complet a besoin de place. Une largeur choisie par l'utilisateur est gardée
     if ($this->isWidget() && $this->getConfiguration('widgetType') == 'full' && $this->getDisplay('width') == '270px') {
       $this->setDisplay('width', '420px');
@@ -715,6 +728,7 @@ class epeugeot extends eqLogic {
       return;
     }
     $this->checkAndUpdateCmd('charge_limit', $this->chargeLimit());
+    $this->updateInspection();
     self::reloadDaemon();
   }
 
@@ -795,6 +809,8 @@ class epeugeot extends eqLogic {
       'alerts_list' => array('Liste des alertes', 'string', $hidden),
       'maintenance_km' => array('Entretien dans (km)', 'numeric', array('unite' => 'km')),
       'maintenance_days' => array('Entretien dans (jours)', 'numeric', array('unite' => 'j')),
+      'inspection_date' => array('Prochain contrôle technique', 'string', array()),
+      'inspection_days' => array('Contrôle technique dans (jours)', 'numeric', array('unite' => 'j')),
       'trip_distance' => array('Dernier trajet : distance', 'numeric', array('unite' => 'km')),
       'trip_duration' => array('Dernier trajet : durée', 'numeric', array('unite' => 'min')),
       'trip_energy' => array('Dernier trajet : énergie', 'numeric', array('unite' => 'kWh')),
@@ -970,6 +986,8 @@ class epeugeot extends eqLogic {
       'alerts_list' => __('Texte de ces alertes.', __FILE__),
       'maintenance_km' => __('Kilomètres restants avant la prochaine révision.', __FILE__),
       'maintenance_days' => __('Jours restants avant la prochaine révision.', __FILE__),
+      'inspection_date' => __('Date limite du prochain contrôle technique, calculée d\'après les dates saisies dans l\'équipement.', __FILE__),
+      'inspection_days' => __('Jours restants avant cette date limite. Négatif si elle est dépassée.', __FILE__),
       'updated_at' => __('Date des données : c\'est le moment où la voiture les a envoyées, pas celui où Jeedom les a lues.', __FILE__),
       'refresh' => __('Relit ce que Peugeot connaît déjà, sans réveiller la voiture.', __FILE__),
       'wakeup' => __('Demande à la voiture d\'envoyer son état tout de suite. 6 fois par 20 minutes au maximum, pour ménager la batterie 12 V.', __FILE__),
@@ -1021,7 +1039,7 @@ class epeugeot extends eqLogic {
       'Conduite' => array('mileage', 'month_distance', 'ignition', 'ignition_status', 'moving', 'speed', 'driving_mode', 'belt_driver', 'belt_passenger'),
       'Dernier trajet' => array('trip_distance', 'trip_duration', 'trip_energy', 'trip_consumption', 'trip_avg_speed', 'trip_max_speed', 'trip_start', 'trip_end'),
       'Position' => array('home_distance', 'at_home', 'position', 'latitude', 'longitude', 'altitude', 'heading', 'position_date'),
-      'Entretien et alertes' => array('alerts', 'alerts_list', 'maintenance_km', 'maintenance_days'),
+      'Entretien et alertes' => array('alerts', 'alerts_list', 'maintenance_km', 'maintenance_days', 'inspection_date', 'inspection_days'),
       'Recharge en cours' => array('now_charging', 'now_start', 'now_duration', 'now_energy', 'now_place'),
       'Dernière recharge' => array('last_date', 'last_duration', 'last_energy', 'last_cost', 'last_price', 'last_place'),
       'Bilans' => array('this_month_count', 'this_month_energy', 'this_month_cost', 'prev_month_count', 'prev_month_energy', 'prev_month_cost',
@@ -1197,6 +1215,66 @@ class epeugeot extends eqLogic {
     }
   }
 
+  /** Date saisie au format AAAA-MM-JJ, ou null. */
+  private function savedDate($_key) {
+    $text = (string) $this->getConfiguration($_key);
+    $date = DateTime::createFromFormat('!Y-m-d', $text);
+    return ($date && $date->format('Y-m-d') === $text) ? $date : null;
+  }
+
+  /** Dernier jour pour passer le prochain contrôle technique (veille de l'anniversaire), ou null si aucune date n'est saisie. */
+  public function inspectionDue() {
+    $date = $this->savedDate('inspectionDate');
+    $years = max(1, min(10, intval($this->getConfiguration('inspectionYears')) ?: 2));
+    if ($date === null) {
+      // Premier contrôle : dans les quatre ans qui suivent la première mise en circulation
+      $date = $this->savedDate('registrationDate');
+      $years = 4;
+    }
+    return $date === null ? null : $date->modify('+' . $years . ' years')->modify('-1 day');
+  }
+
+  /** Jours restants avant la date limite. */
+  private function inspectionDays($_due) {
+    return intval((new DateTime('today'))->diff(new DateTime($_due->format('Y-m-d')))->format('%r%a'));
+  }
+
+  public function updateInspection() {
+    $due = $this->inspectionDue();
+    if ($due !== null) {
+      $this->storeValues(array('inspection_date' => $due->format('d/m/Y'), 'inspection_days' => $this->inspectionDays($due)));
+    } elseif (is_object($this->getCmd('info', 'inspection_date'))) {
+      $this->storeValues(array('inspection_date' => '', 'inspection_days' => '')); // dates effacées
+    }
+  }
+
+  /** Rappel au délai choisi, puis une semaine avant, puis une fois la date dépassée : un seul message à chaque étape. */
+  public function remindInspection() {
+    $due = $this->inspectionDue();
+    if ($due === null) {
+      return;
+    }
+    $days = $this->inspectionDays($due);
+    $notice = intval($this->getConfiguration('inspectionNotice')) ?: 30;
+    $stage = $days < 0 ? 3 : ($days <= min(7, $notice) ? 2 : ($days <= $notice ? 1 : 0));
+    $key = 'inspectionReminder' . $this->getId();
+    $sent = explode('|', (string) config::byKey($key, __CLASS__, ''));
+    if ($stage == 0 || ($sent[0] == $due->format('Y-m-d') && isset($sent[1]) && $sent[1] >= $stage)) {
+      return;
+    }
+    $text = $this->getName() . ' : ' . ($days < 0
+      ? __('la date limite du contrôle technique est dépassée depuis le', __FILE__) . ' ' . $due->format('d/m/Y') . '.'
+      : __('contrôle technique à faire au plus tard le', __FILE__) . ' ' . $due->format('d/m/Y') . ' (' . ($days == 0 ? __('aujourd\'hui', __FILE__) : $days . ' ' . ($days > 1 ? __('jours', __FILE__) : __('jour', __FILE__))) . ').');
+    try {
+      if (!$this->notify(__('Contrôle technique', __FILE__), $text, true)) {
+        message::add(__CLASS__, $text, '', 'inspection' . $this->getId()); // aucune commande choisie : centre de messages de Jeedom
+      }
+    } catch (Throwable $e) {
+      return; // déjà dans le journal : nouvel essai demain
+    }
+    config::save($key, $due->format('Y-m-d') . '|' . $stage, __CLASS__);
+  }
+
   /**
    * Compteur de la prise choisi dans les réglages, ou null. value : kWh, ou kW si power ; null si la commande n'a pas de valeur.
    */
@@ -1287,7 +1365,7 @@ class epeugeot extends eqLogic {
   const FULL_INFOS = array('charging_status', 'charge_start_time', 'battery_energy', 'battery_soh', 'battery_12v', 'last_charge_energy',
     'last_charge_cost', 'doors_open', 'door_driver', 'door_passenger', 'door_rear_left', 'door_rear_right', 'door_trunk', 'door_rear_window', 'door_roof_window',
     'alarm', 'ignition', 'mileage', 'month_distance', 'speed', 'trip_distance', 'trip_duration', 'trip_consumption', 'month_home_energy', 'year_cost',
-    'year_home_cost', 'alerts', 'alerts_list', 'maintenance_km', 'maintenance_days', 'updated_at', 'online');
+    'year_home_cost', 'alerts', 'alerts_list', 'maintenance_km', 'maintenance_days', 'inspection_date', 'inspection_days', 'updated_at', 'online');
   const WIDGET_ACTIONS = array('charge_start', 'charge_stop', 'offpeak_stop_on', 'offpeak_stop_off', 'precond_start', 'precond_stop');
 
   /** Commandes de chaque élément masquable d'un widget */

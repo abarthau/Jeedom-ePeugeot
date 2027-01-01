@@ -193,18 +193,41 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								</div>
 							</div>
 							<div class="form-group epVehicle">
-								<label class="col-sm-4 control-label">{{Prévenir en fin de charge}}
-									<sup><i class="fas fa-question-circle tooltips" title="{{Commande qui envoie le message : application mobile, mail, Telegram... Vide : pas de notification.}}"></i></sup>
+								<label class="col-sm-4 control-label">{{Envoyer les notifications par}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Commande qui envoie les messages : application mobile, mail, Telegram... Elle sert à la fin de charge et au contrôle technique. Vide : pas de message de fin de charge, et rappel du contrôle technique dans le centre de messages de Jeedom.}}"></i></sup>
 								</label>
 								<div class="col-sm-6">
 									<div class="input-group">
-										<input type="text" class="eqLogicAttr form-control roundedLeft" data-l1key="configuration" data-l2key="notifyCmd" id="in_epeugeotNotify" placeholder="{{Aucune notification}}">
+										<input type="text" class="eqLogicAttr form-control roundedLeft" data-l1key="configuration" data-l2key="notifyCmd" id="in_epeugeotNotify" placeholder="{{Aucune commande}}">
 										<span class="input-group-btn">
 											<a class="btn btn-default" id="bt_epeugeotNotify" title="{{Choisir la commande}}"><i class="fas fa-list-alt"></i></a>
 											<a class="btn btn-default roundedRight" id="bt_epeugeotNotifyTest"><i class="fas fa-rss"></i> {{Essayer}}</a>
 										</span>
 									</div>
 									<div class="help-block">{{Sauvegardez avant d'essayer.}}</div>
+								</div>
+							</div>
+							<div class="form-group epVehicle">
+								<label class="col-sm-4 control-label">{{Dernier contrôle technique}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Date du dernier contrôle passé. Après chaque contrôle, mettez-la à jour : le rappel suivant se règle tout seul.}}"></i></sup>
+								</label>
+								<div class="col-sm-3">
+									<input type="date" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="inspectionDate" aria-label="{{Dernier contrôle technique}}">
+								</div>
+							</div>
+							<div class="form-group epVehicle">
+								<label class="col-sm-4 control-label">{{Première mise en circulation}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Case B de la carte grise. Utile seulement si le véhicule n'a pas encore passé de contrôle : le premier est à faire avant ses quatre ans.}}"></i></sup>
+								</label>
+								<div class="col-sm-3">
+									<input type="date" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="registrationDate" aria-label="{{Première mise en circulation}}">
+								</div>
+							</div>
+							<div class="form-group epVehicle">
+								<label class="col-sm-4 control-label">{{Rappel du contrôle technique}}</label>
+								<div class="col-sm-8">
+									{{Prévenir}} <input type="number" min="1" max="365" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="inspectionNotice" placeholder="30" aria-label="{{Jours avant la date limite}}" style="width:75px;display:inline-block;"> {{jours avant}},
+									{{contrôle tous les}} <input type="number" min="1" max="10" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="inspectionYears" placeholder="2" aria-label="{{Années entre deux contrôles}}" style="width:65px;display:inline-block;"> {{ans}}
 								</div>
 							</div>
 							<div class="form-group epVehicle">
