@@ -103,6 +103,8 @@ class DaemonTest(unittest.TestCase):
         self.assertEqual(self.daemon.handle({'action': 'ping'})['evcnet'], 'ok')
         charges = [charge for message in self.api.messages if message['type'] == 'charges' for charge in message['charges']]
         self.assertEqual(sorted(charge['id'] for charge in charges), ['evc:11', 'evc:13'])
+        service = [message['values'] for message in self.api.messages if message['type'] == 'service'][-1]
+        self.assertEqual((service['total_count'], service['total_energy']), (2, 27.5))
         # Après un redémarrage : session reprise ; une fois expirée, un seul message et aucune connexion
         session = [message['session'] for message in self.api.messages if message['type'] == 'evc_session'][-1]
         self.api.config['evcnet'] = dict(account, session=session)

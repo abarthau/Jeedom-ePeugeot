@@ -22,6 +22,7 @@
 - **Temps réel** : verrouillage, portes, branchement, charge et climatisation sont mis à jour dès que Peugeot les transmet.
 - **Trajets et recharges** : carte, historique, bilans mensuels et coût aux 100 km.
 - **Coût des recharges** : domicile avec heures creuses, services publics, relevé automatique des comptes EVC-net (Electro-Mob...) et import CSV.
+- **Équipement pour le compte de recharge** : recharge en cours, dernière recharge, énergie et coût du mois et de l'année.
 - **Tuile dédiée** : photo, niveau, état de la charge, boutons et limite de charge.
 
 Seules les informations réellement fournies par le véhicule sont créées.

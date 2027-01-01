@@ -137,7 +137,7 @@ if (!isConnect('admin')) {
         <select class="configKey form-control" data-l1key="evcVehicle">
           <option value="">{{Le premier véhicule}}</option>
           <?php
-          foreach (eqLogic::byType('epeugeot', true) as $eqLogic) {
+          foreach (epeugeot::vehicles() as $eqLogic) {
             echo '<option value="' . $eqLogic->getId() . '">' . htmlspecialchars($eqLogic->getName(), ENT_QUOTES) . '</option>';
           }
           ?>

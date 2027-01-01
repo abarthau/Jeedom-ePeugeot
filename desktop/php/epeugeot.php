@@ -143,31 +143,31 @@ $eqLogics = eqLogic::byType($plugin->getId());
 						<!-- Partie droite de l'onglet "Équipement" -->
 						<div class="col-lg-6">
 							<legend><i class="fas fa-info"></i> {{Informations}}</legend>
-							<div class="form-group">
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Modèle}}</label>
 								<div class="col-sm-8">
 									<span class="eqLogicAttr label label-info" data-l1key="configuration" data-l2key="label" style="white-space:normal;"></span>
 								</div>
 							</div>
-							<div class="form-group">
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Motorisation}}</label>
 								<div class="col-sm-8">
 									<span class="eqLogicAttr label label-info" data-l1key="configuration" data-l2key="motorization" style="white-space:normal;"></span>
 								</div>
 							</div>
-							<div class="form-group">
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Numéro de série (VIN)}}</label>
 								<div class="col-sm-8">
 									<span class="eqLogicAttr label label-info" data-l1key="logicalId" style="white-space:normal;"></span>
 								</div>
 							</div>
-							<div class="form-group">
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Services de l'abonnement}}</label>
 								<div class="col-sm-8">
 									<span class="eqLogicAttr label label-info" data-l1key="configuration" data-l2key="services" style="white-space:normal;"></span>
 								</div>
 							</div>
-							<div class="form-group">
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Limite de charge (%)}}
 									<sup><i class="fas fa-question-circle tooltips" title="{{Jeedom arrête la charge quand ce niveau est atteint. 100 pour ne pas limiter. Demande les commandes à distance.}}"></i></sup>
 								</label>
@@ -175,7 +175,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 									<input type="number" min="50" max="100" step="5" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="chargeLimit" placeholder="100">
 								</div>
 							</div>
-							<div class="form-group">
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Capacité utile (kWh)}}
 									<sup><i class="fas fa-question-circle tooltips" title="{{Sert à estimer l'énergie des recharges. Vide : valeur annoncée par Peugeot.}}"></i></sup>
 								</label>
@@ -183,12 +183,16 @@ $eqLogics = eqLogic::byType($plugin->getId());
 									<input type="text" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="batteryCapacity">
 								</div>
 							</div>
-							<div class="form-group">
+							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Tuile}}</label>
 								<div class="col-sm-8">
 									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="widgetStandard">{{Utiliser la tuile standard de Jeedom}}</label>
 									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="hidePicture">{{Masquer la photo}}</label>
 								</div>
+							</div>
+							<div class="form-group epService" style="display:none;">
+								<label class="col-sm-4 control-label">{{Compte de recharge}}</label>
+								<div class="col-sm-8">{{Cet équipement est mis à jour par le relevé du compte, une fois par heure. Le compte se règle dans la configuration du plugin.}}</div>
 							</div>
 							<div class="form-group">
 								<label class="col-sm-4 control-label">{{Description}}</label>

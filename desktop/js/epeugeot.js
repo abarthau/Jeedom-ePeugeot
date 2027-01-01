@@ -12,6 +12,13 @@ $("#table_cmd").sortable({
   forcePlaceholderSize: true
 })
 
+/* Appelée par Jeedom à l'ouverture d'un équipement : le compte de recharge n'a pas les réglages d'un véhicule */
+function printEqLogic(_eqLogic) {
+  var isService = _eqLogic.logicalId == 'evcnet'
+  $('.epVehicle').toggle(!isService)
+  $('.epService').toggle(isService)
+}
+
 /* Fonction permettant l'affichage des commandes dans l'équipement */
 function addCmdToTable(_cmd) {
   if (!isset(_cmd)) {

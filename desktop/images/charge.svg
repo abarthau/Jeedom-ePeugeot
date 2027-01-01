@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 309 348" role="img" aria-label="Compte de recharge">
+  <defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9f3f8"/><stop offset="1" stop-color="#a9cbdb"/></linearGradient></defs>
+  <rect x="5" y="4" width="299" height="339" rx="32" fill="url(#a)"/>
+  <rect x="88" y="62" width="104" height="190" rx="16" fill="#1b1e22"/>
+  <rect x="74" y="246" width="132" height="18" rx="6" fill="#2c3237"/>
+  <rect x="103" y="78" width="74" height="40" rx="6" fill="#7cb3cb"/>
+  <path d="M146 130L112 180H136L126 222L168 168H142Z" fill="#ffc21f"/>
+  <path d="M192 150H206Q218 150 218 162V206Q218 220 231 220T244 206V130" fill="none" stroke="#1b1e22" stroke-width="9" stroke-linecap="round"/>
+  <path d="M230 104H258V124Q258 136 244 136T230 124Z" fill="#1b1e22"/>
+  <path d="M237 104V90M251 104V90" stroke="#1b1e22" stroke-width="6" stroke-linecap="round"/>
+  <text x="154" y="306" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="28" fill="#12303d">Recharges</text>
+</svg>

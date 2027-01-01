@@ -66,7 +66,7 @@ check('aucun jeton dans les logs', strpos(implode("\n", log::$lines), 'é"') ===
 
 // Commandes regroupées par thème
 $themed = array_merge(...array_values(epeugeot::themes()));
-$known = array_merge(array_keys(epeugeot::infoDefinitions()), array_keys(epeugeot::actionDefinitions()));
+$known = array_unique(array_merge(array_keys(epeugeot::infoDefinitions()), array_keys(epeugeot::actionDefinitions()), array_keys(epeugeot::serviceDefinitions()), array_keys(epeugeot::serviceActions())));
 check('chaque commande a un seul thème', count($themed) == count($known) && array_diff($known, $themed) == array());
 epeugeot::sync(array(array('id' => 'z', 'vin' => 'VINTHEMES00000001', 'brand' => 'AP', 'label' => 'Ordre', 'motorization' => 'Electric', 'picture' => '', 'services' => array())));
 $sorted = eqLogic::byLogicalId('VINTHEMES00000001', 'epeugeot');
@@ -85,6 +85,32 @@ $sorted->arrange();
 check('rangement complet', $order() == array_values(array_intersect($themed, $order())));
 
 require __DIR__ . '/history.php';
+
+// Équipement du compte de recharge
+$vehicles = count(epeugeot::vehicles());
+$service = function () {
+  return eqLogic::byLogicalId(epeugeot::SERVICE, 'epeugeot');
+};
+config::$data['evcUrl'] = 'https://electro-mob.evc-net.com';
+epeugeot::handleMessage(array('type' => 'auth', 'scope' => 'evcnet', 'ok' => false, 'expired' => false));
+check('aucun équipement avant le premier relevé', $service() === false);
+$values = array_fill_keys(array_diff(array_keys(epeugeot::serviceDefinitions()), array('service_connected', 'service_synced')), 1);
+epeugeot::handleMessage(array('type' => 'service', 'values' => $values));
+check('équipement créé', $service()->getName() == 'Electro-Mob' && $service()->getCmd('info', 'this_month_cost')->execCmd() == 1 && $service()->getCmd('info', 'service_connected')->execCmd() == 1);
+check('toutes ses infos existent', count($service()->getCmd()) == count(epeugeot::serviceDefinitions()) + 1);
+check('sans commande de véhicule', !is_object($service()->getCmd('action', 'unlock')) && !is_object($service()->getCmd('info', 'charge_limit')));
+check('il n\'est pas un véhicule', count(epeugeot::vehicles()) == $vehicles && epeugeot::chargedVehicle()->getLogicalId() != epeugeot::SERVICE
+  && !in_array(epeugeot::SERVICE, array_column(epeugeot::daemonConfig()['vehicles'], 'vin')));
+check('tuile standard', $service()->toHtml() == 'tuile standard');
+epeugeot::handleMessage(array('type' => 'auth', 'scope' => 'evcnet', 'ok' => false, 'expired' => true));
+check('compte déconnecté signalé', $service()->getCmd('info', 'service_connected')->execCmd() == 0);
+epeugeot::handleMessage(array('type' => 'service', 'values' => $values));
+check('un seul équipement', count(eqLogic::byType('epeugeot')) == count(array_unique(array_map(function ($_eqLogic) {
+  return $_eqLogic->getLogicalId();
+}, eqLogic::byType('epeugeot')))));
+$service()->remove();
+epeugeot::handleMessage(array('type' => 'service', 'values' => $values));
+check('supprimé, il ne revient pas seul', $service() === false);
 
 // Tuile
 $html = $car->toHtml();

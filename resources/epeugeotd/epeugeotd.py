@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 import mapper
-from evcnet import EvcCode, EvcError, EvcNet
+from evcnet import EvcCode, EvcError, EvcNet, summary
 from psa import Psa, PsaError
 from remote import Remote
 
@@ -40,6 +40,7 @@ KEEPALIVE = 4 * 3600     # le jeton des commandes doit être renouvelé réguli�
 RECONNECT = (10, 60, 120, 300, 900)
 WAKE_LIMIT = (6, 1200)   # 6 réveils par 20 minutes : au-delà, Peugeot refuse
 EVC_POLL = 3600          # recharges du portail EVC-net ; garde aussi sa session ouverte
+EVC_RUNNING = 600        # pendant une recharge en cours
 TRIP_HISTORY = 365       # jours de trajets demandés la première fois
 LIMIT_RETRY = 900        # nouvel essai d'arrêt de charge si la limite reste dépassée
 
@@ -314,6 +315,9 @@ class Daemon:
             charges = self.evcnet.charges()
             for index in range(0, len(charges), 100):
                 self.jeedom.post({'type': 'charges', 'charges': charges[index:index + 100]})
+            self.jeedom.post({'type': 'service', 'values': summary(charges, self.evcnet.running, datetime.now())})
+            if self.evcnet.running:
+                self.next_evc = time.time() + EVC_RUNNING
             count = len(charges)
             LOG.info('Portail de recharge : %d recharge(s) lue(s)', count)
         except EvcError as e:
@@ -484,6 +488,8 @@ class Daemon:
         if action == 'evc_code':
             return self.evc_login(self.evcnet.verify, str(request.get('code') or ''))
         if action == 'evc_sync':
+            if self.evcnet.state == 'off':
+                raise PsaError('Compte de recharge non connecté : voir la configuration du plugin')
             return {'count': self.read_charges(force=True)}
         if action == 'login':
             self.api.login(request.get('country') or self.country, request.get('code') or '')

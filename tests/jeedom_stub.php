@@ -157,6 +157,10 @@ class eqLogic {
   }
   public function remove() {
     $this->preRemove();
+    self::$all = array_values(array_filter(self::$all, function ($_eqLogic) {
+      return $_eqLogic !== $this;
+    }));
+    $this->postRemove();
   }
   public function refreshWidget() {
   }

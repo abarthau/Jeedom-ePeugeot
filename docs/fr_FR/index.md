@@ -68,6 +68,21 @@ Si le site de votre carte se termine par `evc-net.com`, le plugin peut relever v
 - EVC-net n'a pas d'API publique : le plugin lit le site comme un navigateur. Une évolution du site peut interrompre la lecture.
 - Quand la session d'un compte protégé par un code expire, Jeedom affiche un message et attend que vous vous reconnectiez.
 
+#### L'équipement du compte
+
+Au premier relevé réussi, le plugin crée un équipement au nom du service, par exemple **Electro-Mob**. Ses informations viennent du site de la carte, pas du véhicule :
+
+| Thème | Informations |
+|---|---|
+| Recharge en cours | En cours ou non, début, durée, énergie, lieu. |
+| Dernière recharge | Date, durée, énergie, coût, prix du kWh, lieu. |
+| Bilans | Nombre, énergie et coût : ce mois, mois dernier, cette année, total. |
+| Liaison | Compte connecté, dernier relevé, et la commande **Relever les recharges**. |
+
+Le relevé a lieu une fois par heure, et toutes les 10 minutes pendant une recharge. Une recharge commencée entre deux relevés n'est donc pas vue tout de suite : un scénario peut appeler **Relever les recharges**. Les coûts ne comptent que les recharges dont le site donne le prix.
+
+Si vous supprimez cet équipement, il ne revient qu'en reconnectant le compte. L'historique des recharges du véhicule n'est pas touché.
+
 ### Autres services
 
 Exportez vos recharges en CSV depuis le site du service, puis ajoutez le fichier sous la liste des recharges. Il doit contenir au moins une colonne de date et une colonne d'énergie en kWh.

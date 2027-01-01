@@ -14,6 +14,7 @@ import json
 import logging
 import re
 import threading
+from datetime import datetime
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -26,6 +27,7 @@ LOG = logging.getLogger('epeugeotd')
 TIMEOUT = 25
 DASHBOARD = '\\LMS\\EV\\AsyncServices\\DashboardAsyncService'
 MAX_ROWS = 2000
+RUNNING_MAX = 3 * 86400
 
 
 class EvcError(Exception):
@@ -90,6 +92,50 @@ def convert(row):
             'home': row.get('HOME_CHARGING') in (True, 1, '1')}
 
 
+def parse_running(row, now):
+    """Recharge commencée et pas encore terminée. Les lignes anciennes restées sans fin sont ignorées."""
+    start = parse_date(row.get('EVENTDATE_ISO'))
+    if not start or row.get('ENDDATE_ISO') or not 0 <= now.timestamp() - start.timestamp() < RUNNING_MAX:
+        return None
+    try:
+        energy = round(float(row.get('ENERGY_CONSUMED_KWH')), 2)
+    except (TypeError, ValueError):
+        energy = 0
+    return {'start': start.timestamp(), 'energy': energy, 'place': row.get('SPOT_FULL_NAME') or ''}
+
+
+def summary(charges, running, now):
+    """Informations de l'équipement Jeedom du compte. Dates à l'heure locale."""
+    def text(stamp):
+        return datetime.fromtimestamp(stamp).strftime('%d/%m/%Y %H:%M')
+
+    values = {'now_charging': int(bool(running)),
+              'now_start': text(running['start']) if running else '',
+              'now_duration': round((now.timestamp() - running['start']) / 60) if running else 0,
+              'now_energy': running['energy'] if running else 0,
+              'now_place': running['place'] if running else ''}
+    if charges:
+        last = max(charges, key=lambda charge: charge['start'])
+        values.update(last_date=text(last['start']), last_duration=round((last['end'] - last['start']) / 60),
+                      last_energy=round(last['kwh'], 2), last_place=last['place'] or '',
+                      last_cost='' if last['cost'] is None else last['cost'],
+                      last_price='' if last['cost'] is None else round(last['cost'] / last['kwh'], 3))
+    month = (now.year, now.month)
+    previous = (now.year, now.month - 1) if now.month > 1 else (now.year - 1, 12)
+    groups = {'this_month': [], 'prev_month': [], 'this_year': [], 'total': charges}
+    for charge in charges:
+        day = datetime.fromtimestamp(charge['start'])
+        for name, wanted in (('this_month', (day.year, day.month) == month), ('prev_month', (day.year, day.month) == previous),
+                             ('this_year', day.year == now.year)):
+            if wanted:
+                groups[name].append(charge)
+    for name, group in groups.items():
+        values[name + '_count'] = len(group)
+        values[name + '_energy'] = round(sum(charge['kwh'] for charge in group), 2)
+        values[name + '_cost'] = round(sum(charge['cost'] or 0 for charge in group), 2)
+    return values
+
+
 class EvcNet:
     """Une seule connexion par expiration : chaque connexion peut envoyer un code par e-mail."""
 
@@ -101,6 +147,7 @@ class EvcNet:
         self.uses_code = False
         self.state = 'off'          # off, ok, code, login
         self.form = None
+        self.running = None         # recharge en cours au dernier relevé
 
     def configure(self, config):
         """Réglages lus au démarrage. Une session en cours n'est pas perdue."""
@@ -253,6 +300,9 @@ class EvcNet:
                       len(rows), sorted(next(iter(rows.values()), {})))
             if self.card:
                 rows = {key: row for key, row in rows.items() if clean_card(row.get('EXTERNALID')) in ('', self.card)}
+            now = datetime.now()
+            running = [charge for charge in (parse_running(row, now) for row in rows.values()) if charge]
+            self.running = max(running, key=lambda charge: charge['start'], default=None)
             return [charge for charge in map(convert, rows.values()) if charge]
 
     def _spots(self):

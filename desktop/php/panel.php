@@ -2,7 +2,7 @@
 if (!isConnect()) {
   throw new Exception('{{401 - Accès non autorisé}}');
 }
-$eqLogics = array_values(array_filter(eqLogic::byType('epeugeot', true), function ($_eqLogic) {
+$eqLogics = array_values(array_filter(epeugeot::vehicles(), function ($_eqLogic) {
   return $_eqLogic->hasRight('r');
 }));
 $isAdmin = isConnect('admin');

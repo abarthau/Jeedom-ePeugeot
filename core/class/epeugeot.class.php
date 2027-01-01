@@ -7,6 +7,8 @@ require_once __DIR__ . '/../../../../core/php/core.inc.php';
 require_once __DIR__ . '/epeugeotHistory.class.php';
 
 class epeugeot extends eqLogic {
+  /** Identifiant de l'équipement du compte de recharge ; les autres équipements sont des véhicules */
+  const SERVICE = 'evcnet';
   /** Jetons Peugeot et activation des commandes : chiffrés en base par Jeedom */
   public static $_encryptConfigKey = array('session', 'evcPassword', 'evcSession');
 
@@ -159,7 +161,7 @@ class epeugeot extends eqLogic {
       $session = json_decode($session, true);
     }
     $vehicles = array();
-    foreach (eqLogic::byType(__CLASS__, true) as $eqLogic) {
+    foreach (self::vehicles() as $eqLogic) {
       if ($eqLogic->getLogicalId() != '' && $eqLogic->getConfiguration('apiId') != '') {
         $vehicles[] = array(
           'vin' => $eqLogic->getLogicalId(),
@@ -211,6 +213,7 @@ class epeugeot extends eqLogic {
     config::save('evcUser', trim($_user), __CLASS__);
     config::save('evcCard', trim($_card), __CLASS__);
     config::save('evcSession', '', __CLASS__);
+    config::save('evcNoEquipment', '', __CLASS__);
     if ($_password != '') {
       config::save('evcPassword', $_password, __CLASS__);
     }
@@ -221,12 +224,47 @@ class epeugeot extends eqLogic {
     foreach (array('evcUrl', 'evcUser', 'evcPassword', 'evcCard', 'evcSession') as $key) {
       config::save($key, '', __CLASS__);
     }
+    self::updateService(array('service_connected' => 0), false);
     self::reloadDaemon();
+  }
+
+  public function isService() {
+    return $this->getLogicalId() == self::SERVICE;
+  }
+
+  /** Véhicules actifs, sans l'équipement du compte de recharge. */
+  public static function vehicles() {
+    return array_values(array_filter(eqLogic::byType(__CLASS__, true), function ($_eqLogic) {
+      return !$_eqLogic->isService();
+    }));
+  }
+
+  /** Met à jour l'équipement du compte de recharge, créé au premier relevé réussi. */
+  private static function updateService($_values, $_create = true) {
+    $eqLogic = eqLogic::byLogicalId(self::SERVICE, __CLASS__);
+    if (!is_object($eqLogic)) {
+      // Supprimé par l'utilisateur : il ne revient qu'à la prochaine connexion du compte
+      if (!$_create || config::byKey('evcNoEquipment', __CLASS__, '') == 1) {
+        return;
+      }
+      $host = explode('.', (string) parse_url(config::byKey('evcUrl', __CLASS__, ''), PHP_URL_HOST))[0];
+      $eqLogic = new epeugeot();
+      $eqLogic->setEqType_name(__CLASS__);
+      $eqLogic->setLogicalId(self::SERVICE);
+      $eqLogic->setName($host == '' ? __('Compte de recharge', __FILE__) : implode('-', array_map('ucfirst', explode('-', $host))));
+      $eqLogic->setIsEnable(1);
+      $eqLogic->setIsVisible(1);
+      $eqLogic->setCategory('energy', 1);
+      $eqLogic->save();
+    }
+    if ($eqLogic->getIsEnable() == 1) {
+      $eqLogic->storeValues($_values);
+    }
   }
 
   /** Véhicule auquel les recharges de la carte sont rattachées : celui choisi, sinon le premier. */
   public static function chargedVehicle() {
-    $eqLogics = eqLogic::byType(__CLASS__, true);
+    $eqLogics = self::vehicles();
     foreach ($eqLogics as $eqLogic) {
       if ($eqLogic->getId() == config::byKey('evcVehicle', __CLASS__, '')) {
         return $eqLogic;
@@ -264,6 +302,9 @@ class epeugeot extends eqLogic {
           $eqLogic->storeValues(epeugeotHistory::totals($eqLogic->getId()));
         }
         return array();
+      case 'service':
+        self::updateService($_message['values'] + array('service_connected' => 1, 'service_synced' => date('d/m/Y H:i')));
+        return array();
       case 'auth':
         self::handleAuth($_message);
         return array();
@@ -280,6 +321,7 @@ class epeugeot extends eqLogic {
   private static function handleAuth($_message) {
     if ($_message['scope'] == 'evcnet') {
       message::removeAll(__CLASS__, 'authEvcnet');
+      self::updateService(array('service_connected' => $_message['ok'] ? 1 : 0), false);
       if (!empty($_message['expired'])) {
         $text = __('Le compte de recharge doit être reconnecté dans la configuration du plugin : les prix ne sont plus relevés.', __FILE__);
         message::add(__CLASS__, $text, '', 'authEvcnet');
@@ -298,7 +340,7 @@ class epeugeot extends eqLogic {
       log::add(__CLASS__, 'warning', $text);
     }
     if ($isRemote) {
-      foreach (eqLogic::byType(__CLASS__, true) as $eqLogic) {
+      foreach (self::vehicles() as $eqLogic) {
         $eqLogic->updateValues(array('remote_state' => $_message['ok'] ? 1 : 0));
       }
     }
@@ -342,6 +384,9 @@ class epeugeot extends eqLogic {
   }
 
   public function getImage() {
+    if ($this->isService()) {
+      return 'plugins/epeugeot/desktop/images/charge.svg';
+    }
     $picture = $this->getConfiguration('picture');
     if (is_string($picture) && strpos($picture, 'https://') === 0) {
       return htmlspecialchars($picture, ENT_QUOTES);
@@ -370,11 +415,18 @@ class epeugeot extends eqLogic {
 
   public function postSave() {
     $this->createCommands();
+    if ($this->isService()) {
+      return;
+    }
     $this->checkAndUpdateCmd('charge_limit', $this->chargeLimit());
     self::reloadDaemon();
   }
 
   public function postRemove() {
+    if ($this->isService()) {
+      config::save('evcNoEquipment', 1, __CLASS__);
+      return;
+    }
     self::reloadDaemon();
   }
 
@@ -478,6 +530,44 @@ class epeugeot extends eqLogic {
     );
   }
 
+  /** Informations de l'équipement du compte de recharge, calculées par le démon (evcnet.py, summary). */
+  public static function serviceDefinitions() {
+    $hidden = array('visible' => 0);
+    $kwh = array('unite' => 'kWh');
+    $euro = array('unite' => '€');
+    return array(
+      'service_connected' => array('Compte connecté', 'binary', array()),
+      'service_synced' => array('Dernier relevé', 'string', array()),
+      'now_charging' => array('Recharge en cours', 'binary', array()),
+      'now_start' => array('Recharge en cours : début', 'string', $hidden),
+      'now_duration' => array('Recharge en cours : durée', 'numeric', array('unite' => 'min') + $hidden),
+      'now_energy' => array('Recharge en cours : énergie', 'numeric', $kwh + $hidden),
+      'now_place' => array('Recharge en cours : lieu', 'string', $hidden),
+      'last_date' => array('Dernière recharge : date', 'string', array()),
+      'last_duration' => array('Dernière recharge : durée', 'numeric', array('unite' => 'min')),
+      'last_energy' => array('Dernière recharge : énergie', 'numeric', $kwh),
+      'last_cost' => array('Dernière recharge : coût', 'numeric', $euro),
+      'last_price' => array('Dernière recharge : prix du kWh', 'numeric', array('unite' => '€/kWh')),
+      'last_place' => array('Dernière recharge : lieu', 'string', array()),
+      'this_month_count' => array('Ce mois : recharges', 'numeric', array()),
+      'this_month_energy' => array('Ce mois : énergie', 'numeric', $kwh + array('history' => 1)),
+      'this_month_cost' => array('Ce mois : coût', 'numeric', $euro + array('history' => 1)),
+      'prev_month_count' => array('Mois dernier : recharges', 'numeric', $hidden),
+      'prev_month_energy' => array('Mois dernier : énergie', 'numeric', $kwh + $hidden),
+      'prev_month_cost' => array('Mois dernier : coût', 'numeric', $euro + $hidden),
+      'this_year_count' => array('Cette année : recharges', 'numeric', $hidden),
+      'this_year_energy' => array('Cette année : énergie', 'numeric', $kwh),
+      'this_year_cost' => array('Cette année : coût', 'numeric', $euro),
+      'total_count' => array('Total : recharges', 'numeric', $hidden),
+      'total_energy' => array('Total : énergie', 'numeric', $kwh + $hidden),
+      'total_cost' => array('Total : coût', 'numeric', $euro + $hidden),
+    );
+  }
+
+  public static function serviceActions() {
+    return array('refresh' => array('Relever les recharges', 'other', array()));
+  }
+
   /** Infos et actions regroupées par thème, dans l'ordre de l'onglet Commandes et de la tuile standard. */
   public static function themes() {
     return array(
@@ -493,7 +583,11 @@ class epeugeot extends eqLogic {
       'Dernier trajet' => array('trip_distance', 'trip_duration', 'trip_energy', 'trip_consumption', 'trip_avg_speed', 'trip_max_speed', 'trip_start', 'trip_end'),
       'Position' => array('home_distance', 'at_home', 'position', 'latitude', 'longitude', 'altitude', 'heading', 'position_date'),
       'Entretien et alertes' => array('alerts', 'alerts_list', 'maintenance_km', 'maintenance_days'),
-      'Liaison' => array('updated_at', 'refresh', 'wakeup', 'command_status', 'online', 'remote_state', 'privacy'),
+      'Recharge en cours' => array('now_charging', 'now_start', 'now_duration', 'now_energy', 'now_place'),
+      'Dernière recharge' => array('last_date', 'last_duration', 'last_energy', 'last_cost', 'last_price', 'last_place'),
+      'Bilans' => array('this_month_count', 'this_month_energy', 'this_month_cost', 'prev_month_count', 'prev_month_energy', 'prev_month_cost',
+        'this_year_count', 'this_year_energy', 'this_year_cost', 'total_count', 'total_energy', 'total_cost'),
+      'Liaison' => array('service_connected', 'service_synced', 'updated_at', 'refresh', 'wakeup', 'command_status', 'online', 'remote_state', 'privacy'),
     );
   }
 
@@ -583,11 +677,11 @@ class epeugeot extends eqLogic {
   public function createCommands() {
     $infos = self::infoDefinitions();
     $created = array();
-    if (!is_object($this->getCmd('info', 'charge_limit'))) {
+    if (!$this->isService() && !is_object($this->getCmd('info', 'charge_limit'))) {
       $this->createCommand('info', 'charge_limit', $infos['charge_limit']);
       $created[] = 'charge_limit';
     }
-    foreach (self::actionDefinitions() as $logicalId => $definition) {
+    foreach ($this->isService() ? self::serviceActions() : self::actionDefinitions() as $logicalId => $definition) {
       if (!is_object($this->getCmd('action', $logicalId))) {
         $this->createCommand('action', $logicalId, $definition);
         $created[] = $logicalId;
@@ -617,7 +711,7 @@ class epeugeot extends eqLogic {
   }
 
   public function storeValues($_values) {
-    $definitions = self::infoDefinitions();
+    $definitions = $this->isService() ? self::serviceDefinitions() : self::infoDefinitions();
     $created = array();
     foreach ($_values as $logicalId => $value) {
       if (!isset($definitions[$logicalId])) {
@@ -638,7 +732,7 @@ class epeugeot extends eqLogic {
   /* ---------------------------------- Tuile --------------------------------- */
 
   public function toHtml($_version = 'dashboard') {
-    if ($this->getConfiguration('widgetStandard', 0) == 1) {
+    if ($this->isService() || $this->getConfiguration('widgetStandard', 0) == 1) {
       return parent::toHtml($_version);
     }
     $replace = $this->preToHtml($_version);
@@ -677,6 +771,10 @@ class epeugeotCmd extends cmd {
     }
     $eqLogic = $this->getEqLogic();
     $logicalId = $this->getLogicalId();
+    if ($eqLogic->isService()) {
+      epeugeot::request(array('action' => 'evc_sync'), 180);
+      return;
+    }
     if ($logicalId == 'charge_limit_set') {
       $limit = isset($_options['slider']) ? intval($_options['slider']) : 100;
       $eqLogic->setConfiguration('chargeLimit', max(50, min(100, $limit)));

@@ -1,10 +1,13 @@
 """Lecture des recharges face à un portail EVC-net simulé."""
 import logging
+import re
 import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from fakes import FakePortal
 
-from evcnet import EvcCode, EvcError, EvcLogin, EvcNet
+from evcnet import EvcCode, EvcError, EvcLogin, EvcNet, summary
 
 logging.disable(logging.CRITICAL)
 
@@ -70,6 +73,35 @@ class EvcNetTest(unittest.TestCase):
             with self.assertRaises(EvcLogin):
                 again.charges()
         self.assertEqual((len(portal.posts), again.state), (before, 'login'))
+
+    def test_running(self):
+        portal = FakePortal()
+        client = self.client(portal)
+        client.charges()
+        self.assertIsNone(client.running)  # ligne ancienne restée sans fin
+        start = datetime.now(timezone.utc) - timedelta(minutes=30)
+        portal.rows['501'][1]['EVENTDATE_ISO'] = start.isoformat()
+        self.assertEqual(len(client.charges()), 2)
+        self.assertEqual((client.running['energy'], client.running['place']), (3, 'Borne du marché'))
+        values = summary([], client.running, datetime.now())
+        self.assertEqual((values['now_charging'], values['now_duration'], values['total_count']), (1, 30, 0))
+
+    def test_summary(self):
+        def charge(year, month, day, kwh, cost):
+            start = datetime(year, month, day, 12).timestamp()
+            return {'start': start, 'end': start + 5400, 'kwh': kwh, 'cost': cost, 'place': 'Gare'}
+        charges = [charge(2027, 1, 5, 20, 8), charge(2027, 1, 2, 10, None), charge(2026, 12, 31, 5, 2), charge(2025, 1, 5, 1, 1)]
+        values = summary(charges, None, datetime(2027, 1, 20))
+        self.assertEqual([values[f'this_month_{x}'] for x in ('count', 'energy', 'cost')], [2, 30, 8])
+        self.assertEqual([values[f'prev_month_{x}'] for x in ('count', 'energy', 'cost')], [1, 5, 2])
+        self.assertEqual((values['this_year_count'], values['total_count'], values['total_cost']), (2, 4, 11))
+        self.assertEqual((values['last_date'], values['last_duration'], values['last_price']), ('05/01/2027 12:00', 90, 0.4))
+        # Chaque valeur a son info dans Jeedom
+        source = (Path(__file__).parents[1] / 'core/class/epeugeot.class.php').read_text(encoding='utf-8')
+        block = source.split('function serviceDefinitions')[1].split('function serviceActions')[0]
+        names = set(re.findall(r"^      '(\w+)' => array\(", block, re.M))
+        self.assertEqual(names - set(values), {'service_connected', 'service_synced'})
+        self.assertEqual(set(values) - names, set())
 
     def test_bad_password_is_tried_once(self):
         portal = FakePortal()
