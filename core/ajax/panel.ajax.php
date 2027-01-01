@@ -40,6 +40,7 @@ try {
       'months' => epeugeotHistory::months($id),
       'home' => epeugeotHistory::home(),
       'since' => epeugeotHistory::since($id),
+      'imported' => epeugeotHistory::imported($id),
       'services' => $tariffs,
     ));
   }
@@ -68,14 +69,28 @@ try {
 
   if (init('action') == 'import') {
     $service = init('service');
-    if (!array_key_exists($service, epeugeotHistory::tariffs())) {
-      throw new Exception(__('Service inconnu', __FILE__));
+    $save = init('save') == 1;
+    $file = epeugeotImport::read(isset($_POST['csv']) ? (string) $_POST['csv'] : '', $service);
+    if (!$save || $file['kind'] != 'bills') {
+      $result = epeugeotHistory::importFile($eqLogic, $file, $save);
+      if (!$save) {
+        ajax::success($result);
+      }
+    } else {
+      if (!array_key_exists($service, epeugeotHistory::tariffs())) {
+        throw new Exception(__('Service inconnu', __FILE__));
+      }
+      $result = array('kind' => 'bills') + epeugeotHistory::importCharges($eqLogic, $file['rows'], $service);
     }
-    $rows = epeugeotHistory::parseCsv(isset($_POST['csv']) ? (string) $_POST['csv'] : '', $service);
-    $result = epeugeotHistory::importCharges($eqLogic, $rows, $service);
     epeugeotHistory::attribute($eqLogic);
     $eqLogic->storeValues(epeugeotHistory::totals($id));
     ajax::success($result);
+  }
+
+  if (init('action') == 'removeImported') {
+    epeugeotHistory::removeImported($id);
+    $eqLogic->storeValues(epeugeotHistory::totals($id));
+    ajax::success();
   }
 
   throw new Exception(__('Aucune méthode correspondante à', __FILE__) . ' : ' . init('action'));

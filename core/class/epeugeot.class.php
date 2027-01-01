@@ -5,6 +5,7 @@
 
 require_once __DIR__ . '/../../../../core/php/core.inc.php';
 require_once __DIR__ . '/epeugeotHistory.class.php';
+require_once __DIR__ . '/epeugeotImport.class.php';
 
 class epeugeot extends eqLogic {
   /** Identifiant de l'équipement du compte de recharge ; les autres équipements sont des véhicules */

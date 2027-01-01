@@ -85,6 +85,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epAxis span { flex: 1; text-align: center; }
   #ep_panel .epKey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; }
   #ep_panel .epKind { opacity: .75; font-size: 11px; }
+  #ep_panel .epPlaces { white-space: normal; overflow-wrap: anywhere; }
   #ep_panel .epEmpty { padding: 14px; opacity: .75; white-space: normal; }
   #ep_panel .epFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 10px 0; }
   #ep_panel .epFields label { font-weight: normal; margin: 0; }
@@ -166,15 +167,6 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
         <summary>{{Que veulent dire « facturé », « mesuré », « estimé » et « ≈ » ?}}</summary>
         <div>{{Facturé : prix donné par le service de recharge. Mesuré : énergie lue sur le compteur de votre prise, multipliée par votre tarif. Estimé : énergie calculée d'après la batterie (signalée par « ≈ ») ou donnée par la borne, multipliée par votre tarif. Saisi : prix corrigé à la main.}}</div>
       </details>
-      <?php if ($isAdmin) { ?>
-        <details>
-          <summary>{{Ajouter les recharges d'un fichier CSV}}</summary>
-          <div class="epFilters" style="margin-top:6px;">
-            <select class="form-control" id="ep_csvService" aria-label="{{Service}}"></select>
-            <input type="file" id="ep_csv" accept=".csv,text/csv" aria-label="{{Fichier CSV}}">
-          </div>
-        </details>
-      <?php } ?>
     </div>
 
     <div role="tabpanel" id="ep_pageMonths" aria-labelledby="ep_tabMonths" hidden>
@@ -224,6 +216,17 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
         </details>
       <?php } ?>
     </div>
+    <?php if ($isAdmin) { ?>
+      <details id="ep_import" style="margin-top:16px;">
+        <summary>{{Importer des trajets ou des recharges (fichier CSV)}}</summary>
+        <div style="margin-top:6px;">
+          <p class="epHelp">{{Export de l'application Peugeot, d'un service de recharge, ou votre propre tableau. Seul ce qui manque est ajouté, après votre accord.}}</p>
+          <input type="file" id="ep_csv" accept=".csv,.txt,text/csv" aria-label="{{Fichier CSV}}">
+          <div id="ep_importResult" aria-live="polite" style="margin-top:8px;"></div>
+          <a class="btn btn-default btn-sm" id="ep_importRemove" style="display:none;margin-top:8px;"><i class="fas fa-trash"></i> {{Retirer ce qui vient d'un fichier}}</a>
+        </div>
+      </details>
+    <?php } ?>
   <?php } ?>
 </div>
 <?php

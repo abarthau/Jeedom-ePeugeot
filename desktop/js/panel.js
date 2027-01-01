@@ -19,7 +19,7 @@
     return document.getElementById('ep_' + _id)
   }
 
-  function call(_data, _success) {
+  function call(_data, _success, _failure) {
     _data.id = byId('vehicle').value
     $.ajax({
       type: 'POST',
@@ -28,10 +28,12 @@
       dataType: 'json',
       error: function (request, status, error) {
         handleAjaxError(request, status, error)
+        if (_failure) _failure()
       },
       success: function (answer) {
         if (answer.state != 'ok') {
           $.fn.showAlert({ message: answer.result, level: 'danger' })
+          if (_failure) _failure()
           return
         }
         _success(answer.result)
@@ -53,7 +55,8 @@
   }
 
   function date(_ts) {
-    return new Date(_ts * 1000).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    var when = new Date(_ts * 1000)
+    return when.toLocaleString('fr-FR', { year: when.getFullYear() == new Date().getFullYear() ? undefined : '2-digit', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   }
 
   function duration(_seconds) {
@@ -275,6 +278,7 @@
     byId('tabTrips').querySelector('.epCount').textContent = '(' + data.trips.length + ')'
     byId('tabCharges').querySelector('.epCount').textContent = '(' + data.charges.length + ')'
     byId('all').style.display = 'none'
+    if (isAdmin) byId('importRemove').style.display = data.imported.trips + data.imported.charges > 0 ? '' : 'none'
     displayTrips()
     displayCharges()
     displayMonths()
@@ -302,7 +306,8 @@
       var row = body.appendChild(element('tr'))
       row.dataset.id = trip.id
       row.title = '{{Cliquez pour n\'afficher que ce trajet sur la carte}}'
-      row.appendChild(element('td', date(trip.start_ts)))
+      var start = row.appendChild(element('td', date(trip.start_ts)))
+      if (trip.from_place || trip.to_place) start.appendChild(element('div', (trip.from_place || '?') + ' → ' + (trip.to_place || '?'), 'epKind epPlaces'))
       row.appendChild(element('td', duration(trip.end_ts - trip.start_ts), 'epNum'))
       row.appendChild(element('td', number(trip.distance, 1) + ' km', 'epNum'))
       row.appendChild(element('td', trip.energy !== null && trip.distance > 0 ? number(trip.energy / trip.distance * 100, 1) : '–', 'epNum'))
@@ -379,11 +384,6 @@
       row.appendChild(element('td'))
     })
     if (body.children.length == 0) empty(body, 8, '{{Aucune recharge sur cette période.}}')
-    if (isAdmin && byId('csvService').options.length == 0) {
-      Object.keys(data.services).forEach(function (id) {
-        if (id != 'home') byId('csvService').appendChild(new Option(data.services[id], id))
-      })
-    }
   }
 
   function monthName(_month) {
@@ -632,6 +632,56 @@
   })
   byId('all').addEventListener('click', function () { select(null, true) })
   tabs.forEach(function (name) { byId('tab' + name).addEventListener('click', function () { openTab(name) }) })
+  function fullDay(_ts) {
+    return new Date(_ts * 1000).toLocaleDateString('fr-FR')
+  }
+
+  /** Ce que contient le fichier choisi. Rien n'est encore ajouté. */
+  function showImport(_result, _text) {
+    var box = byId('importResult')
+    var line = function (_line) { return box.appendChild(element('div', _line)) }
+    var bills = _result.kind == 'bills'
+    var trips = _result.kind == 'trips'
+    box.textContent = ''
+    line((trips ? '{{Trajets}}' : '{{Recharges}}') + ' : ' + number(_result.rows, 0) + ' {{lignes lues, du}} ' + fullDay(_result.from) + ' {{au}} ' + fullDay(_result.to) + '.')
+    if (!bills) {
+      line('{{À ajouter :}} ' + number(_result.added, 0) + ' (' + number(_result.total, 0) + (trips ? ' km' : ' kWh') + '). {{Déjà connus ou en double :}} ' + number(_result.known, 0) + '.').style.fontWeight = 'bold'
+    }
+    if (_result.unread > 0) line('{{Lignes illisibles, ignorées :}} ' + _result.unread + '.')
+    if (_result.old > 0) line('{{Trop anciennes pour la durée de conservation choisie dans la configuration, ignorées :}} ' + _result.old + '.')
+    if (_result.gaps.length > 0) {
+      line('{{Le compteur kilométrique montre que des trajets manquent aussi dans le fichier :}}')
+      _result.gaps.forEach(function (gap) {
+        line('• {{du}} ' + fullDay(gap.from) + ' {{au}} ' + fullDay(gap.to) + ' : ' + number(gap.km, 0) + ' km')
+      })
+      line('{{Vous pouvez ajouter ces kilomètres dans l\'onglet Bilans, avec « Compléter un mois ».}}')
+    }
+    if (!bills && _result.added == 0) return
+    var bar = box.appendChild(element('div', null, 'epFilters'))
+    bar.style.marginTop = '8px'
+    var service
+    if (bills) {
+      service = bar.appendChild(element('select', null, 'form-control'))
+      service.setAttribute('aria-label', '{{Service}}')
+      Object.keys(data.services).forEach(function (id) {
+        if (id != 'home') service.appendChild(new Option(data.services[id], id))
+      })
+    }
+    var add = bar.appendChild(element('a', '{{Ajouter à l\'historique}}', 'btn btn-success btn-sm'))
+    add.addEventListener('click', function () {
+      if (add.hasAttribute('disabled')) return
+      add.setAttribute('disabled', 'disabled')
+      call({ action: 'import', save: 1, service: service ? service.value : '', csv: _text }, function (result) {
+        box.textContent = ''
+        $.fn.showAlert({
+          message: '{{Ajoutés :}} ' + result.added + (bills ? ', {{rapprochées :}} ' + result.matched : '') + ', {{déjà connus :}} ' + result.known,
+          level: 'success'
+        })
+        load()
+      }, function () { add.removeAttribute('disabled') })
+    })
+  }
+
   byId('from').addEventListener('change', load)
   byId('to').addEventListener('change', load)
   if (isAdmin) {
@@ -641,6 +691,10 @@
     byId('entry').addEventListener('submit', function (event) {
       event.preventDefault()
       saveEntry(false)
+    })
+    byId('importRemove').addEventListener('click', function () {
+      if (!confirm('{{Retirer les trajets et recharges ajoutés par un fichier ? Les recharges d\'un service de recharge restent.}} (' + data.imported.trips + ' {{trajets}}, ' + data.imported.charges + ' {{recharges}})')) return
+      call({ action: 'removeImported' }, load)
     })
     byId('csv').addEventListener('change', function () {
       var file = this.files[0]
@@ -655,13 +709,8 @@
           text = new TextDecoder('windows-1252').decode(buffer)
         }
         input.value = ''
-        call({ action: 'import', service: byId('csvService').value, csv: text }, function (result) {
-          $.fn.showAlert({
-            message: '{{Recharges ajoutées :}} ' + result.added + ', {{rapprochées :}} ' + result.matched + ', {{déjà connues :}} ' + result.known,
-            level: 'success'
-          })
-          load()
-        })
+        byId('importResult').textContent = '{{Lecture du fichier…}}'
+        call({ action: 'import', save: 0, csv: text }, function (result) { showImport(result, text) }, function () { byId('importResult').textContent = '' })
       })
     })
   }

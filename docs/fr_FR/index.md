@@ -79,6 +79,31 @@ Trois onglets donnent ensuite le détail : **Trajets** (carte et liste ; cliquez
 
 Un service choisi à la main dans le panneau n'est jamais changé.
 
+### Importer un fichier
+
+Peugeot ne donne au plugin qu'une partie des anciens trajets. Un fichier CSV peut compléter l'historique.
+
+1. En bas du panneau, ouvrez **Importer des trajets ou des recharges**, puis choisissez le fichier.
+2. Le plugin affiche ce qu'il a lu : période, nombre de trajets, kilomètres, et ce qui est déjà connu.
+3. Cliquez sur **Ajouter à l'historique**. Ce qui est déjà connu n'est jamais changé ni doublé.
+
+| Fichier | Colonnes nécessaires | Colonnes utiles |
+|---|---|---|
+| Trajets, dont l'export de l'application Peugeot | Date de départ, distance | Arrivée ou durée, énergie (kWh), adresses, latitude et longitude, kilométrage au compteur |
+| Recharges notées par niveau de batterie | Date de début, batterie début (%), batterie fin (%) | Date de fin, énergie (kWh), coût, lieu |
+| Recharges d'un service | Date, énergie (kWh) | Date de fin, coût, lieu |
+
+L'ordre des colonnes est libre, en français ou en anglais. La date et l'heure peuvent être dans deux colonnes. Exemple de tableau à faire vous-même :
+
+```
+Date de départ;Date d'arrivée;Distance (km);Énergie (kWh)
+21/04/2024 17:19;21/04/2024 17:29;7;1,4
+```
+
+Si le fichier donne le kilométrage au compteur, le plugin signale les périodes où des trajets manquent. Ajoutez ces kilomètres avec **Compléter un mois**.
+
+**Retirer ce qui vient d'un fichier** efface les trajets et les recharges par niveau de batterie importés. Les recharges d'un service restent : retirez-les une par une dans la liste.
+
 ### Compléter un mois
 
 ![Compléter un mois](../images/month-entry.png)
@@ -179,7 +204,7 @@ Si vous supprimez cet équipement, il ne revient qu'en reconnectant le compte. L
 
 ### Autres services
 
-Exportez vos recharges en CSV depuis le site du service, puis ajoutez le fichier dans l'onglet **Recharges** du panneau, sous la liste. Il doit contenir au moins une colonne de date et une colonne d'énergie en kWh.
+Exportez vos recharges en CSV depuis le site du service, puis [importez le fichier](#importer-un-fichier) dans le panneau. Il doit contenir au moins une colonne de date et une colonne d'énergie en kWh.
 
 ## Commandes
 

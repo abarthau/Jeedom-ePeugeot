@@ -37,12 +37,13 @@ class epeugeotHistory {
       `service` VARCHAR(32) NULL, `place` VARCHAR(190) NULL, `lat` DOUBLE NULL, `lon` DOUBLE NULL,
       `mode` VARCHAR(32) NULL, `mileage` DOUBLE NULL, `hidden` INT NOT NULL DEFAULT 0, `service_kind` VARCHAR(16) NULL, `metered` DOUBLE NULL,
       PRIMARY KEY (`id`), UNIQUE (`eqLogic_id`, `ext_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-    // Colonnes absentes des tables d'avant la 1.2 et la 1.3.3
-    foreach (array('service_kind' => 'VARCHAR(16)', 'metered' => 'DOUBLE') as $name => $type) {
+    // Colonnes ajoutées après la première version des tables
+    foreach (array('charge.service_kind' => 'VARCHAR(16)', 'charge.metered' => 'DOUBLE', 'charge.imported' => 'INT', 'trip.from_place' => 'VARCHAR(190)', 'trip.to_place' => 'VARCHAR(190)') as $column => $type) {
+      list($table, $name) = explode('.', $column);
       try {
-        self::query('SELECT `' . $name . '` FROM `epeugeot_charge` LIMIT 1');
+        self::query('SELECT `' . $name . '` FROM `epeugeot_' . $table . '` LIMIT 1');
       } catch (Throwable $e) {
-        self::query('ALTER TABLE `epeugeot_charge` ADD COLUMN `' . $name . '` ' . $type . ' NULL');
+        self::query('ALTER TABLE `epeugeot_' . $table . '` ADD COLUMN `' . $name . '` ' . $type . ' NULL');
       }
     }
     self::query('CREATE TABLE IF NOT EXISTS `epeugeot_meter` (
@@ -772,13 +773,20 @@ class epeugeotHistory {
         $values['from_lat'] = $values['from_lon'] = $values['to_lat'] = $values['to_lon'] = null;
       }
       // L'identifiant de Peugeot est très long et sa stabilité inconnue : l'heure de départ suffit à reconnaître un trajet
-      $known = self::one('SELECT `id` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` IS NOT NULL AND `start_ts` = :start', array('id' => $id, 'start' => $values['start_ts']));
+      $known = self::one("SELECT `id` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` IS NOT NULL AND `ext_id` NOT LIKE 'file:%' AND `start_ts` = :start", array('id' => $id, 'start' => $values['start_ts']));
       if ($known !== null) {
         self::change('trip', $known['id'], $values);
         continue;
       }
       self::query('DELETE FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` IS NULL AND `start_ts` < :end AND `end_ts` > :start',
         array('id' => $id, 'start' => $values['start_ts'] - 300, 'end' => $values['end_ts'] + 300));
+      // Ceux d'un fichier sont souvent à la minute près : le trajet voisin doit rester
+      foreach (self::query("SELECT `id`, `start_ts`, `end_ts` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` LIKE 'file:%' AND `start_ts` <= :end AND `end_ts` >= :start",
+        array('id' => $id, 'start' => $values['start_ts'] - 60, 'end' => $values['end_ts'])) as $row) {
+        if (self::sameTrip($row, $values['start_ts'], $values['end_ts'])) {
+          self::query('DELETE FROM `epeugeot_trip` WHERE `id` = :id', array('id' => $row['id']));
+        }
+      }
       self::insert('trip', array('eqLogic_id' => $id, 'ext_id' => 'start:' . $values['start_ts']) + $values);
     }
     return self::totals($id);
@@ -786,7 +794,7 @@ class epeugeotHistory {
 
   /** Début du dernier trajet de Peugeot connu, pour ne demander que les suivants. */
   public static function lastTrip($_id) {
-    $row = self::one('SELECT MAX(`start_ts`) AS `ts` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` IS NOT NULL', array('id' => $_id));
+    $row = self::one("SELECT MAX(`start_ts`) AS `ts` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` IS NOT NULL AND `ext_id` NOT LIKE 'file:%'", array('id' => $_id));
     return ($row === null || $row['ts'] === null) ? null : intval($row['ts']);
   }
 
@@ -834,6 +842,176 @@ class epeugeotHistory {
       self::reprice($target['id']);
     }
     return $result;
+  }
+
+  /* --------------------------- Fichier de trajets ou de recharges --------------------------- */
+
+  private static function sameTrip($_row, $_start, $_end) {
+    $overlap = min($_row['end_ts'], $_end) - max($_row['start_ts'], $_start);
+    return intval($_row['start_ts'] / 60) == intval($_start / 60) || $overlap >= max(60, min($_row['end_ts'] - $_row['start_ts'], $_end - $_start)) / 2;
+  }
+
+  /** Date avant laquelle la durée de conservation choisie efface tout. */
+  private static function keptSince() {
+    $months = intval(config::byKey('historyMonths', self::PLUGIN, 0));
+    return $months > 0 ? strtotime('-' . $months . ' months') : 0;
+  }
+
+  /**
+   * Complète l'historique avec un fichier lu par epeugeotImport. Ce qui est déjà connu n'est jamais changé.
+   * Sans $_save, dit seulement ce qui serait ajouté.
+   */
+  public static function importFile($_eqLogic, $_file, $_save) {
+    $result = array('kind' => $_file['kind'], 'unread' => $_file['unread'], 'rows' => count($_file['rows']), 'added' => 0, 'known' => 0, 'old' => 0, 'total' => 0, 'from' => null, 'to' => null, 'gaps' => array());
+    if ($result['rows'] == 0) {
+      throw new Exception(__('Aucune ligne lisible dans ce fichier', __FILE__));
+    }
+    $result['from'] = min(array_column($_file['rows'], 'start'));
+    $result['to'] = max(array_column($_file['rows'], 'end'));
+    $limit = self::keptSince();
+    $rows = array();
+    foreach ($_file['rows'] as $row) {
+      if ($row['end'] < $limit) {
+        $result['old']++;
+      } else {
+        $rows[] = $row;
+      }
+    }
+    if ($_file['kind'] == 'bills') {
+      $result['total'] = round(array_sum(array_column($rows, 'kwh')), 1);
+      return $result;
+    }
+    if ($_file['kind'] == 'trips') {
+      $result = self::completeTrips($_eqLogic, $rows, $_save, $result);
+      $result['gaps'] = self::gaps($_eqLogic->getId(), $_file['rows']);
+    } else {
+      $result = self::completeCharges($_eqLogic, $rows, $_save, $result);
+    }
+    return $result;
+  }
+
+  private static function completeTrips($_eqLogic, $_rows, $_save, $_result) {
+    $id = $_eqLogic->getId();
+    $places = config::byKey('recordPosition', self::PLUGIN, 1) == 1;
+    // Trajets connus, rangés par jour pour comparer vite de longs fichiers
+    $days = array();
+    $keep = function ($_trip) use (&$days) {
+      for ($day = intval($_trip['start_ts'] / 86400); $day <= intval($_trip['end_ts'] / 86400); $day++) {
+        $days[$day][] = $_trip;
+      }
+    };
+    foreach (self::query('SELECT `start_ts`, `end_ts`, `ext_id` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id', array('id' => $id)) as $trip) {
+      $keep($trip);
+    }
+    $new = array();
+    foreach ($_rows as $row) {
+      $known = false;
+      for ($day = intval($row['earliest'] / 86400); $day <= intval($row['end'] / 86400) && !$known; $day++) {
+        foreach (isset($days[$day]) ? $days[$day] : array() as $trip) {
+          // Un trajet déduit du kilométrage peut en regrouper plusieurs
+          if (self::sameTrip($trip, $row['earliest'], $row['end']) || ($trip['ext_id'] === null && $trip['start_ts'] < $row['end'] && $trip['end_ts'] > $row['start'])) {
+            $known = true;
+            break;
+          }
+        }
+      }
+      if ($known) {
+        $_result['known']++;
+        continue;
+      }
+      $values = array('eqLogic_id' => $id, 'ext_id' => 'file:' . $row['start'], 'start_ts' => $row['start'], 'end_ts' => $row['end'], 'distance' => $row['distance'], 'energy' => $row['energy']);
+      foreach (array('from_lat', 'from_lon', 'to_lat', 'to_lon', 'from_place', 'to_place') as $key) {
+        $values[$key] = !$places || $row[$key] === null ? null : (substr($key, -5) == 'place' ? self::cut($row[$key]) : $row[$key]);
+      }
+      $keep($values);
+      $new[] = $values;
+      $_result['added']++;
+      $_result['total'] += $row['distance'];
+    }
+    // Par paquets : une requête par trajet serait très lente sur une petite machine
+    foreach ($_save ? array_chunk($new, 50) : array() as $chunk) {
+      $names = array_keys($chunk[0]);
+      $params = $groups = array();
+      foreach ($chunk as $index => $values) {
+        $keys = array();
+        foreach ($names as $name) {
+          $keys[] = ':' . $name . '_' . $index;
+          $params[$name . '_' . $index] = $values[$name];
+        }
+        $groups[] = '(' . implode(', ', $keys) . ')';
+      }
+      self::query('REPLACE INTO `epeugeot_trip` (`' . implode('`, `', $names) . '`) VALUES ' . implode(', ', $groups), $params);
+    }
+    $_result['total'] = round($_result['total'], 1);
+    return $_result;
+  }
+
+  /** Recharges vues par la voiture (niveaux de batterie) : traitées comme celles que le plugin voit lui-même. */
+  private static function completeCharges($_eqLogic, $_rows, $_save, $_result) {
+    $id = $_eqLogic->getId();
+    $capacity = $_eqLogic->batteryCapacity();
+    $places = config::byKey('recordPosition', self::PLUGIN, 1) == 1;
+    $last = 0;
+    foreach ($_rows as $row) {
+      $known = self::one('SELECT `id` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND (`level_start` IS NOT NULL OR `hidden` = 1 OR `service_kind` = :kind) AND `start_ts` < :end AND (`end_ts` IS NULL OR `end_ts` > :start) LIMIT 1',
+        array('id' => $id, 'kind' => 'meter', 'start' => $row['start'] - self::MARGIN, 'end' => $row['end'] + self::MARGIN));
+      if ($known !== null || $row['start'] < $last) {
+        $_result['known']++;
+        continue;
+      }
+      $last = $row['end'];
+      // Même calcul que pour les autres recharges, si la capacité est connue
+      $energy = $capacity > 0 ? round(($row['level_end'] - $row['level_start']) * $capacity / 100, 2) : $row['energy'];
+      $_result['added']++;
+      $_result['total'] += floatval($energy);
+      if (!$_save) {
+        continue;
+      }
+      self::insert('charge', array('eqLogic_id' => $id, 'start_ts' => $row['start'], 'end_ts' => $row['end'], 'level_start' => $row['level_start'], 'level_end' => $row['level_end'],
+        'energy' => $energy, 'lat' => $places ? $row['from_lat'] : null, 'lon' => $places ? $row['from_lon'] : null, 'mileage' => $row['odometer'],
+        'place' => !$places || $row['from_place'] === null ? null : self::cut($row['from_place']),
+        'service' => self::defaultService($row['from_lat'], $row['from_lon']), 'cost' => $row['cost'], 'cost_kind' => $row['cost'] === null ? null : 'real', 'imported' => 1));
+    }
+    if ($_save) {
+      self::reprice(null, true);
+    }
+    $_result['total'] = round($_result['total'], 1);
+    return $_result;
+  }
+
+  /** Périodes où le compteur kilométrique avance plus que les trajets du fichier et de l'historique. */
+  private static function gaps($_id, $_rows) {
+    $gaps = array();
+    $last = null;
+    foreach ($_rows as $row) {
+      if ($row['odometer'] === null) {
+        continue;
+      }
+      if ($last !== null) {
+        $missing = $row['odometer'] - $last['odometer'] - $row['distance'];
+        if ($missing >= 50) {
+          $other = self::one('SELECT SUM(`distance`) AS `km` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `start_ts` > :from AND `start_ts` < :to', array('id' => $_id, 'from' => $last['start'] + 59, 'to' => $row['start']));
+          $missing -= floatval($other['km']);
+          if ($missing >= 50) {
+            $gaps[] = array('from' => $last['end'], 'to' => $row['start'], 'km' => round($missing));
+          }
+        }
+      }
+      $last = $row;
+    }
+    return $gaps;
+  }
+
+  /** Nombre de trajets et de recharges venus d'un fichier. */
+  public static function imported($_id) {
+    $trips = self::one("SELECT COUNT(*) AS `n` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` LIKE 'file:%'", array('id' => $_id));
+    $charges = self::one('SELECT COUNT(*) AS `n` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `imported` = 1', array('id' => $_id));
+    return array('trips' => intval($trips['n']), 'charges' => intval($charges['n']));
+  }
+
+  public static function removeImported($_id) {
+    self::query("DELETE FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `ext_id` LIKE 'file:%'", array('id' => $_id));
+    self::query('DELETE FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `imported` = 1', array('id' => $_id));
   }
 
   /* -------------------------- Maison ou service de recharge ------------------------- */
@@ -945,7 +1123,7 @@ class epeugeotHistory {
     if ($until == 0) {
       return array();
     }
-    $first = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NULL AND `level_start` IS NOT NULL', array('id' => $_id));
+    $first = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `ext_id` IS NULL AND `level_start` IS NOT NULL AND `imported` IS NULL', array('id' => $_id));
     $since = min($until, ($first === null || $first['ts'] === null) ? $until : intval($first['ts']));
     $since = min($since, intval(config::byKey('meterSince' . $_id, self::PLUGIN, $since)));
     $from = 0;
@@ -1079,6 +1257,8 @@ class epeugeotHistory {
   }
 
   public static function parseDate($_text) {
+    // Année sur deux chiffres, comme dans l'application Peugeot
+    $_text = preg_replace('/^(\d\d)([\/.-])(\d\d)\2(\d\d)(?!\d)/', '$1$2$3${2}20$4', $_text);
     foreach (array('d/m/Y H:i:s', 'd/m/Y H:i', 'd-m-Y H:i:s', 'd-m-Y H:i', 'd.m.Y H:i', 'Y-m-d H:i:s', 'Y-m-d H:i', 'Y-m-d\TH:i:sP', 'Y-m-d\TH:i:s', '!d/m/Y', '!d-m-Y', '!Y-m-d') as $format) {
       $date = DateTime::createFromFormat($format, $_text);
       $errors = DateTime::getLastErrors();
@@ -1104,7 +1284,7 @@ class epeugeotHistory {
     $rows = self::query('SELECT * FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `start_ts` >= :from AND `start_ts` < :to ORDER BY `start_ts` DESC',
       array('id' => $_id, 'from' => $_from, 'to' => $_to));
     return array_map(function ($_row) {
-      return self::round($_row, array('ext_id'));
+      return self::round($_row, array('ext_id', 'from_place', 'to_place'));
     }, $rows);
   }
 
