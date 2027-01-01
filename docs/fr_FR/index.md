@@ -56,7 +56,15 @@ Le panneau affiche la carte des trajets, la liste des trajets et des recharges, 
 | estimé | Énergie multipliée par votre tarif. « ≈ » signale une énergie calculée depuis la batterie. |
 | saisi | Prix corrigé à la main. Il n'est plus modifié. Videz la case pour revenir à l'estimation. |
 
-Le plugin ne connaît aucun prix : recopiez ceux de vos contrats dans la partie **Tarifs de recharge** de la configuration. Les heures creuses s'écrivent `22:30-06:30, 12:00-14:00`.
+Le plugin ne connaît aucun prix. Dans la configuration, partie **Combien coûtent vos recharges ?**, remplissez seulement ce qui vous concerne :
+
+| Où vous rechargez | Quoi saisir | Où le trouver |
+|---|---|---|
+| À la maison | Prix du kWh TTC, et heures creuses si vous en avez | Facture d'électricité |
+| Carte Electro-Mob, compte connecté | Rien | Le prix est lu sur le site |
+| Autres bornes | Prix du réseau, le plus souvent au kWh | Application du réseau |
+
+Cliquez ensuite sur **Enregistrer mes prix** : le bouton **Sauvegarder** de Jeedom ne les enregistre pas.
 
 L'énergie estimée dépend de la **capacité utile** de la batterie. Si la valeur annoncée par Peugeot est absente ou fausse, saisissez-la dans la page de l'équipement.
 
@@ -135,6 +143,6 @@ Véhicule arrêté, les données peuvent dater de plusieurs heures. Un scénario
 | Données anciennes ou position absente | Vérifiez que le mode privé du véhicule n'est pas activé. |
 | Identifiant ou mot de passe refusé par le portail | Vérifiez-les sur le site de la carte, puis recliquez sur **Connecter**. Le plugin ne réessaie pas seul, pour ne pas bloquer le compte. |
 | 0 recharge relevée | Passez le log en Debug et cliquez sur **Relever** : il indique le nombre de cartes et de bornes trouvées. En attendant, utilisez l'import CSV. |
-| Recharge sans coût | Renseignez le tarif du service, et la capacité utile si l'énergie manque aussi. |
+| Recharge sans coût | Renseignez le prix dans la configuration, ou saisissez le coût dans le panneau. Vérifiez aussi le service choisi, et la capacité utile si l'énergie manque aussi. |
 
 Le log **epeugeotd**, en niveau Debug, détaille les échanges. Il ne contient ni jeton ni position.

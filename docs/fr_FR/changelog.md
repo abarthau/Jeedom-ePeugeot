@@ -5,6 +5,7 @@
 - Nouvel équipement pour le compte de recharge EVC-net (Electro-Mob...) : recharge en cours, dernière recharge, bilans du mois, de l'année et du total, et commande **Relever les recharges**.
 - Infos et commandes regroupées par thème (batterie, charge, climatisation, portes...), avec une colonne **Thème** dans l'onglet Commandes. La mise à jour range une seule fois les commandes existantes ; l'ordre que vous choisissez ensuite est conservé.
 - Correction : l'historique des trajets n'était pas enregistré (« Data too long for column 'ext_id' »).
+- Partie **Tarifs** refaite : des questions simples, où trouver chaque prix, et un exemple calculé.
 - Panneau : boutons pour revenir au plugin ou au Dashboard.
 - Nouveau logo.
 

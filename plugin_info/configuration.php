@@ -101,19 +101,60 @@ if (!isConnect('admin')) {
       <div class="col-md-3"><a class="btn btn-success" id="bt_evcCode"><i class="fas fa-check"></i> {{Valider le code}}</a></div>
     </div>
 
-    <legend><i class="fas fa-euro-sign"></i> {{4. Tarifs de recharge}}</legend>
-    <div class="alert alert-info">{{Recopiez les prix de votre contrat : ils servent à estimer les recharges sans prix facturé. Une case vide n'est pas comptée. Exemple d'heures creuses : 22:30-06:30, 12:00-14:00}}</div>
-    <div class="alert alert-warning" id="div_epNoHome" style="display:none;">{{Pour reconnaître les recharges à domicile, renseignez la latitude et la longitude dans Réglages, Système, Configuration, Informations.}}</div>
-    <div style="overflow-x:auto;">
-      <table class="table table-condensed" id="table_epTariffs">
-        <thead><tr><th>{{Service}}</th><th>{{€ par kWh}}</th><th>{{€ par kWh en heures creuses}}</th><th>{{Heures creuses}}</th><th>{{€ par minute}}</th><th>{{€ par recharge}}</th><th></th></tr></thead>
-        <tbody></tbody>
-      </table>
+    <legend><i class="fas fa-euro-sign"></i> {{4. Combien coûtent vos recharges ?}}</legend>
+    <div class="alert alert-info">{{Ces prix servent à calculer le coût affiché dans le panneau Trajets et recharges. Remplissez seulement ce qui vous concerne : le reste peut rester vide.}}</div>
+
+    <h4 class="col-md-offset-1"><i class="fas fa-home"></i> {{À la maison}}</h4>
+    <div class="alert alert-warning" id="div_epNoHome" style="display:none;">{{Jeedom ne sait pas où est votre maison : il ne peut pas reconnaître les recharges à domicile. Renseignez la latitude et la longitude dans Réglages, Système, Configuration, Informations.}}</div>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Mon contrat d'électricité}}</label>
+      <div class="col-md-7">
+        <label class="radio-inline"><input type="radio" name="ep_contract" id="rd_epBase" checked> {{Un seul prix toute la journée}}</label>
+        <label class="radio-inline"><input type="radio" name="ep_contract" id="rd_epHours"> {{Heures pleines / heures creuses}}</label>
+      </div>
     </div>
     <div class="form-group">
-      <label class="col-md-4 control-label">{{Ajouter un service}}</label>
-      <div class="col-md-4">
-        <input class="form-control" id="in_epService" list="list_epServices" placeholder="{{Choisissez ou saisissez un nom}}">
+      <label class="col-md-4 control-label" id="lb_epHome">{{Prix du kWh}}</label>
+      <div class="col-md-2"><div class="input-group"><input class="form-control" id="in_epHome" inputmode="decimal"><span class="input-group-addon">€</span></div></div>
+      <div class="col-md-5 help-block" style="margin:7px 0;">{{Sur votre facture d'électricité : prix du kWh TTC. Ne comptez pas l'abonnement.}}</div>
+    </div>
+    <div id="div_epHours" style="display:none;">
+      <div class="form-group">
+        <label class="col-md-4 control-label">{{Prix du kWh en heures creuses}}</label>
+        <div class="col-md-2"><div class="input-group"><input class="form-control" id="in_epOffpeak" inputmode="decimal"><span class="input-group-addon">€</span></div></div>
+      </div>
+      <div class="form-group">
+        <label class="col-md-4 control-label">{{Mes heures creuses}}</label>
+        <div class="col-md-7">
+          <div id="div_epRanges"></div>
+          <a class="btn btn-default btn-xs" id="bt_epRange"><i class="fas fa-plus"></i> {{Ajouter une plage}}</a>
+          <span class="help-block" style="margin-bottom:0;">{{Elles sont indiquées sur votre facture ou votre compteur.}}</span>
+        </div>
+      </div>
+    </div>
+    <div class="form-group">
+      <div class="col-md-offset-4 col-md-7"><strong id="sp_epExample"></strong></div>
+    </div>
+
+    <h4 class="col-md-offset-1"><i class="fas fa-credit-card"></i> {{Avec ma carte Electro-Mob}}</h4>
+    <div class="form-group">
+      <div class="col-md-offset-4 col-md-7" id="div_epCard"></div>
+    </div>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Prix du kWh, si le site ne le donne pas}}</label>
+      <div class="col-md-2"><div class="input-group"><input class="form-control" id="in_epCard" inputmode="decimal"><span class="input-group-addon">€</span></div></div>
+      <div class="col-md-5 help-block" style="margin:7px 0;">{{Facultatif.}}</div>
+    </div>
+
+    <h4 class="col-md-offset-1"><i class="fas fa-charging-station"></i> {{Sur d'autres bornes}}</h4>
+    <div class="form-group">
+      <div class="col-md-offset-4 col-md-7">{{Facultatif. Ajoutez seulement les réseaux que vous utilisez, et recopiez le prix affiché dans leur application. La plupart facturent au kWh : laissez les autres cases vides.}}</div>
+    </div>
+    <div id="div_epOthers"></div>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Ajouter un réseau}}</label>
+      <div class="col-md-3">
+        <input class="form-control" id="in_epService" list="list_epServices" placeholder="{{Ionity, Tesla...}}">
         <datalist id="list_epServices">
           <?php
           foreach (array('Allego', 'Chargemap', 'Electra', 'Fastned', 'Freshmile', 'Ionity', 'Izivia', 'Lidl', 'Powerdot', 'Tesla Superchargeur', 'TotalEnergies') as $service) {
@@ -124,10 +165,18 @@ if (!isConnect('admin')) {
       </div>
       <div class="col-md-2"><a class="btn btn-default" id="bt_epAddTariff"><i class="fas fa-plus"></i> {{Ajouter}}</a></div>
     </div>
+    <div class="form-group" id="div_epPublic" style="display:none;">
+      <label class="col-md-4 control-label">{{Hors de la maison, je charge le plus souvent avec}}</label>
+      <div class="col-md-3"><select class="form-control" id="sel_epPublic"></select></div>
+      <div class="col-md-5 help-block" style="margin:7px 0;">{{Choisi d'office pour une nouvelle recharge. Vous pouvez le corriger dans le panneau.}}</div>
+    </div>
+
     <div class="form-group">
-      <label class="col-md-4 control-label">{{Service habituel hors domicile}}</label>
-      <div class="col-md-4"><select class="form-control" id="sel_epPublic"></select></div>
-      <div class="col-md-4"><a class="btn btn-success" id="bt_epTariffs"><i class="fas fa-check"></i> {{Enregistrer les tarifs}}</a></div>
+      <div class="col-md-offset-4 col-md-7">
+        <label class="checkbox-inline"><input type="checkbox" id="cb_epAll"> {{Recalculer aussi les recharges déjà estimées avec d'anciens prix}}</label><br><br>
+        <a class="btn btn-success" id="bt_epTariffs"><i class="fas fa-check"></i> {{Enregistrer mes prix}}</a>
+        <span class="label label-warning" id="sp_epUnsaved" style="display:none;">{{Modifications non enregistrées}}</span>
+      </div>
     </div>
 
     <legend><i class="fas fa-cogs"></i> {{5. Réglages}}</legend>
@@ -238,6 +287,9 @@ if (!isConnect('admin')) {
           label('ep_remote', data.result.remote, data.result.remote ? '{{Activées}}' : '{{Non activées}}')
           var evc = { ok: '{{Connecté}}', code: '{{Code attendu}}', login: '{{À reconnecter}}' }
           label('ep_evc', data.result.evcnet == 'ok', evc[data.result.evcnet] || '{{Non connecté}}')
+          byId('div_epCard').textContent = data.result.evcnet == 'ok'
+            ? '{{Rien à remplir : votre compte est connecté, le prix de chaque recharge est lu sur le site.}}'
+            : '{{Le plus simple : connectez votre compte dans la partie 3. Le prix de chaque recharge sera lu sur le site, sans rien saisir ici.}}'
           byId('div_evcCode').style.display = data.result.evcnet == 'code' ? '' : 'none'
         }
       })
@@ -321,74 +373,167 @@ if (!isConnect('admin')) {
       })
     })
 
-    // Tarifs
-    var tariffBody = byId('table_epTariffs').querySelector('tbody')
-    var tariffKeys = ['name', 'kwh', 'offpeak', 'hours', 'minute', 'session']
+    // Prix des recharges
+    var tariffs = { home: { id: 'home', name: '{{Domicile}}' }, electromob: { id: 'electromob', name: 'Electro-Mob' } }
+
+    function price(_value) {
+      return _value === undefined ? '' : String(_value).replace('.', ',')
+    }
+
+    function parsePrice(_text) {
+      var value = parseFloat(String(_text).replace(',', '.'))
+      return isFinite(value) && value >= 0 ? value : null
+    }
+
+    function addRange(_from, _to) {
+      var line = document.createElement('div')
+      line.style.marginBottom = '5px'
+      ;[['{{de}} ', _from], [' {{à}} ', _to]].forEach(function(part) {
+        line.appendChild(document.createTextNode(part[0]))
+        var input = document.createElement('input')
+        input.type = 'time'
+        input.className = 'form-control'
+        input.style.cssText = 'width:120px;display:inline-block;'
+        input.setAttribute('aria-label', part[0].trim())
+        input.value = part[1] || ''
+        line.appendChild(input)
+      })
+      byId('div_epRanges').appendChild(line)
+    }
+
+    /* Une plage vidée est ignorée ; « 22:30-06:30, 12:00-14:00 » est le format attendu par le plugin */
+    function readRanges() {
+      return Array.from(byId('div_epRanges').children).map(function(line) {
+        return Array.from(line.querySelectorAll('input')).map(function(input) { return input.value })
+      }).filter(function(range) { return range[0] && range[1] }).map(function(range) { return range.join('-') }).join(', ')
+    }
+
+    function addOther(_tariff) {
+      var line = document.createElement('div')
+      line.className = 'form-group'
+      line.dataset.id = _tariff.id
+      var title = line.appendChild(document.createElement('label'))
+      title.className = 'col-md-4 control-label'
+      title.textContent = _tariff.name
+      ;[['kwh', '{{€ par kWh}}'], ['minute', '{{€ par minute}}'], ['session', '{{€ par recharge}}']].forEach(function(field) {
+        var column = line.appendChild(document.createElement('div'))
+        column.className = 'col-md-2'
+        var group = column.appendChild(document.createElement('div'))
+        group.className = 'input-group'
+        var input = group.appendChild(document.createElement('input'))
+        input.className = 'form-control'
+        input.inputMode = 'decimal'
+        input.dataset.key = field[0]
+        input.setAttribute('aria-label', _tariff.name + ' ' + field[1])
+        input.value = price(_tariff[field[0]])
+        var unit = group.appendChild(document.createElement('span'))
+        unit.className = 'input-group-addon'
+        unit.textContent = field[1]
+      })
+      var remove = line.appendChild(document.createElement('a'))
+      remove.className = 'btn btn-danger btn-sm'
+      remove.title = '{{Supprimer}}'
+      remove.innerHTML = '<i class="fas fa-trash"></i>'
+      remove.addEventListener('click', function() {
+        line.remove()
+        delete tariffs[_tariff.id]
+        changed()
+      })
+      byId('div_epOthers').appendChild(line)
+    }
 
     function readTariffs() {
-      return Array.from(tariffBody.children).map(function(row) {
-        var tariff = { id: row.dataset.id }
-        row.querySelectorAll('input').forEach(function(input) { tariff[input.dataset.key] = input.value })
-        return tariff
+      var hours = byId('rd_epHours').checked
+      Object.assign(tariffs.home, { kwh: byId('in_epHome').value, offpeak: hours ? byId('in_epOffpeak').value : '', hours: hours ? readRanges() : '' })
+      tariffs.electromob.kwh = byId('in_epCard').value
+      Array.from(byId('div_epOthers').children).forEach(function(line) {
+        line.querySelectorAll('input').forEach(function(input) { tariffs[line.dataset.id][input.dataset.key] = input.value })
       })
+      return Object.keys(tariffs).map(function(id) { return tariffs[id] })
     }
 
     function listPublic(_value) {
       var select = byId('sel_epPublic')
       var value = _value || select.value
       select.textContent = ''
-      readTariffs().forEach(function(tariff) {
-        if (tariff.id != 'home' && tariff.id != '') select.appendChild(new Option(tariff.name, tariff.id))
+      Object.keys(tariffs).forEach(function(id) {
+        if (id != 'home') select.appendChild(new Option(tariffs[id].name, id))
       })
       select.value = value
       if (select.selectedIndex < 0) select.selectedIndex = 0
+      byId('div_epPublic').style.display = select.options.length > 1 ? '' : 'none'
     }
 
-    function addTariff(_tariff) {
-      var row = document.createElement('tr')
-      row.dataset.id = _tariff.id
-      tariffKeys.forEach(function(key) {
-        var input = document.createElement('input')
-        input.className = 'form-control input-sm'
-        input.dataset.key = key
-        input.setAttribute('aria-label', key)
-        input.value = _tariff[key] === undefined ? '' : String(_tariff[key]).replace('.', key == 'name' || key == 'hours' ? '.' : ',')
-        row.appendChild(document.createElement('td')).appendChild(input)
-      })
-      var last = row.appendChild(document.createElement('td'))
-      if (['home', 'electromob'].indexOf(_tariff.id) < 0) {
-        var remove = last.appendChild(document.createElement('a'))
-        remove.className = 'btn btn-xs btn-danger'
-        remove.title = '{{Supprimer}}'
-        remove.innerHTML = '<i class="fas fa-trash"></i>'
-        remove.addEventListener('click', function() {
-          row.remove()
-          listPublic()
-        })
+    function refreshTariffs() {
+      var hours = byId('rd_epHours').checked
+      byId('div_epHours').style.display = hours ? '' : 'none'
+      byId('lb_epHome').textContent = hours ? '{{Prix du kWh en heures pleines}}' : '{{Prix du kWh}}'
+      var euros = function(_price) { return (_price * 30).toFixed(2).replace('.', ',') + ' €' }
+      var full = parsePrice(byId('in_epHome').value)
+      var off = parsePrice(byId('in_epOffpeak').value)
+      var text = ''
+      if (full !== null) {
+        text = '{{Exemple : 30 kWh coûtent}} ' + euros(full)
+        if (hours && off !== null) text += ' {{en heures pleines,}} ' + euros(off) + ' {{en heures creuses}}'
+        text += '.'
+        if (full > 2) text += ' {{Ce prix semble trop élevé : saisissez-le en euros, par exemple 0,20 et non 20.}}'
       }
-      tariffBody.appendChild(row)
+      byId('sp_epExample').textContent = text
+      listPublic()
     }
+
+    function changed() {
+      byId('sp_epUnsaved').style.display = ''
+      refreshTariffs()
+    }
+
     call({ action: 'tariffs' }, function(result) {
-      result.tariffs.forEach(addTariff)
+      result.tariffs.forEach(function(tariff) {
+        tariffs[tariff.id] = tariff
+        if (tariff.id != 'home' && tariff.id != 'electromob') addOther(tariff)
+      })
+      byId('in_epHome').value = price(tariffs.home.kwh)
+      byId('in_epOffpeak').value = price(tariffs.home.offpeak)
+      byId('in_epCard').value = price(tariffs.electromob.kwh)
+      byId('rd_epHours').checked = tariffs.home.offpeak !== undefined || !!tariffs.home.hours
+      ;(tariffs.home.hours || '-').split(/\s*[,;]\s*/).forEach(function(range) {
+        var ends = range.split(/\s*-\s*/).map(function(time) {
+          var parts = time.match(/^(\d{1,2})[:hH](\d{2})?$/)
+          return parts ? parts[1].padStart(2, '0') + ':' + (parts[2] || '00') : ''
+        })
+        addRange(ends[0], ends[1])
+      })
       listPublic(result.public)
+      refreshTariffs()
       byId('div_epNoHome').style.display = result.home ? 'none' : ''
+      ;['in_epHome', 'in_epOffpeak', 'in_epCard', 'rd_epBase', 'rd_epHours', 'div_epRanges', 'div_epOthers', 'sel_epPublic'].forEach(function(id) {
+        byId(id).addEventListener('input', changed)
+      })
     })
+    byId('bt_epRange').addEventListener('click', function() { addRange() })
     byId('bt_epAddTariff').addEventListener('click', function() {
       var name = byId('in_epService').value.trim()
       if (name == '') return
       var id = name.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 32)
-      if (id == '' || readTariffs().some(function(tariff) { return tariff.id == id })) {
-        $.fn.showAlert({ message: '{{Ce service existe déjà}}', level: 'warning' })
+      if (id == '' || tariffs[id]) {
+        $.fn.showAlert({ message: '{{Ce réseau existe déjà}}', level: 'warning' })
         return
       }
-      addTariff({ id: id, name: name })
+      tariffs[id] = { id: id, name: name }
+      addOther(tariffs[id])
       byId('in_epService').value = ''
-      listPublic()
+      changed()
     })
     byId('bt_epTariffs').addEventListener('click', function() {
-      var all = window.confirm('{{Appliquer aussi ces tarifs aux recharges déjà estimées ? Annuler : ils ne serviront qu\'aux recharges sans coût et aux prochaines.}}') ? 1 : 0
-      call({ action: 'saveTariffs', all: all, tariffs: JSON.stringify(readTariffs()), public: byId('sel_epPublic').value }, function() {
-        $.fn.showAlert({ message: '{{Tarifs enregistrés}}', level: 'success' })
+      var list = readTariffs()
+      if (byId('rd_epHours').checked && (parsePrice(tariffs.home.offpeak) === null || tariffs.home.hours == '')) {
+        $.fn.showAlert({ message: '{{Heures creuses : indiquez le prix et au moins une plage horaire, ou choisissez « Un seul prix »}}', level: 'warning' })
+        return
+      }
+      call({ action: 'saveTariffs', all: byId('cb_epAll').checked ? 1 : 0, tariffs: JSON.stringify(list), public: byId('sel_epPublic').value }, function() {
+        byId('sp_epUnsaved').style.display = 'none'
+        byId('cb_epAll').checked = false
+        $.fn.showAlert({ message: '{{Prix enregistrés}}', level: 'success' })
       })
     })
     showState()
