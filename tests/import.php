@@ -86,19 +86,27 @@ $month = function ($_name) {
     }
   }
 };
-// 1 000 km manquent, moins les 30 km du trajet importé depuis
-check('km manquants estimés', abs($sum() - 970) < 1 && $sum('2024-06-13') == 0);
+// 1 000 km manquent, moins les 30 km du trajet importé depuis, et 123 km avant le premier trajet connu
+check('km manquants estimés', abs($sum() - 1092.7) < 1 && abs($sum('0', '2024-04-21') - 123) < 1 && $sum('2024-06-13') == 0);
+// Tout ce qui est compté jusqu'au dernier relevé (1 162 km), plus un trajet de 300 km fait ensuite
+$counted = function () {
+  return round(array_sum(array_column(epeugeotHistory::months(7900), 'distance')), 0);
+};
+check('total égal au compteur', $counted() == 1162 + 300);
+$ev->storeValues(array('mileage' => 1700));
+check('total égal au compteur actuel', $counted() == 1700 && epeugeotHistory::odometer(7900) == array('km' => 1700, 'before' => 0));
+$ev->storeValues(array('mileage' => ''));
 check('bilan du mois', $month('2024-05')['guess_km'] > 300 && abs($month('2024-05')['distance'] - 30 - $month('2024-05')['guess_km']) < .1 && $month('2024-07')['guess_km'] == 0);
 config::save('evcSynced', strtotime('2024-12-01'), 'epeugeot');
 $guess = epeugeotHistory::rebuilt(7900);
 check('recharges estimées avec ces km', isset($guess['2024-05']) && $guess['2024-05']['kwh'] > 60);
 config::save('evcSynced', $synced, 'epeugeot');
 epeugeotHistory::editMonth(7900, '2024-05', array('distance' => '430'));
-check('mois saisi à la main : le reste va aux autres mois', $month('2024-05')['guess_km'] == 0 && $month('2024-05')['distance'] == 430 && abs($sum() - 570) < 5 && $sum('2024-05-01', '2024-05-31') == 0);
+check('mois saisi à la main : le reste va aux autres mois', $month('2024-05')['guess_km'] == 0 && $month('2024-05')['distance'] == 430 && $counted() == 1462 && $sum('2024-05-01', '2024-05-31') == 0);
 epeugeotHistory::editMonth(7900, '2024-05', array());
 $found = strtotime('2024-05-20 08:00');
 epeugeotHistory::importTrips($ev, array(array('id' => 'c', 'start' => $found, 'end' => $found + 14400, 'distance' => 400, 'energy' => 70)));
-check('vrai trajet retrouvé : estimation réduite', abs($sum() - 570) < 1 && $sum('2024-05-20', '2024-05-20') == 0);
+check('vrai trajet retrouvé : estimation réduite', abs($sum() - 692.7) < 1 && $counted() == 1462 && $sum('2024-05-20', '2024-05-20') == 0);
 DB::$pdo->exec('DELETE FROM epeugeot_trip WHERE eqLogic_id = 7900 AND start_ts = ' . $found);
 
 // Durée de conservation, fichier inconnu, retrait

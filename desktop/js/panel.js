@@ -236,9 +236,13 @@
     }).length
     var count = function (_count, _one, _many) { return number(_count, 0) + ' ' + (_count > 1 ? _many : _one) }
     var awayCost = cost - homeCost
+    // Toutes les données : le total doit retomber sur le compteur de la voiture
+    var odometer = period == 'all' ? data.odometer : { km: null }
+    var tripLine = [count(data.trips.length, '{{trajet}}', '{{trajets}}')]
+    if (odometer.km) tripLine.push('{{compteur :}} ' + number(odometer.km, 0) + ' km')
     byId('tiles').textContent = ''
     ;[
-      ['{{Distance parcourue}}', (guessedKm > 0 ? '≈ ' : '') + number(distance, 0) + ' km', [count(data.trips.length, '{{trajet}}', '{{trajets}}')]],
+      ['{{Distance parcourue}}', (guessedKm > 0 ? '≈ ' : '') + number(distance, 0) + ' km', tripLine],
       ['{{Consommation moyenne}}', number((sum(measured, 'energy') + extra('used')) / (sum(measured, 'distance') + extra('measured')) * 100, 1) + ' kWh', ['{{pour 100 km, en roulant}}']],
       ['{{Énergie rechargée}}', number(energy, 0) + ' kWh', [count(done.length, '{{recharge}}', '{{recharges}}')], [homeEnergy, energy - homeEnergy, ' kWh', 0]],
       ['{{Coût des recharges}}', number(cost, 2) + ' €', ['{{sur la période}}'], [homeCost, awayCost, ' €', 2]],
@@ -270,6 +274,10 @@
     }).map(function (item) { return item[1] + ' : ' + longDate(new Date(data.since[item[0]] * 1000)) }).join(', ')
     if (starts) notes.push(starts.charAt(0).toUpperCase() + starts.slice(1) + '.')
     if (unpriced) notes.push(count(unpriced, '{{recharge sans prix : le coût est incomplet.}}', '{{recharges sans prix : le coût est incomplet.}}'))
+    if (odometer.km && odometer.before > 0) notes.push('{{Le compteur était déjà à}} ' + number(odometer.before, 0) + ' km {{avant les premières données.}}')
+    if (odometer.km && odometer.before !== null && distance + odometer.before - odometer.km > Math.max(20, odometer.km / 100)) {
+      notes.push('{{Les trajets dépassent le compteur de}} ' + number(distance + odometer.before - odometer.km, 0) + ' km {{: un trajet est peut-être en double, ou un mois saisi à la main est trop élevé.}}')
+    }
     if (guessedKm > 0) notes.push(number(guessedKm, 0) + ' {{km sont estimés d\'après le compteur kilométrique : les trajets manquent.}}')
     if (guessed.length) notes.push('{{Une partie des recharges à la maison est estimée d\'après les trajets.}}')
     if (entered) notes.push('{{Ces totaux comprennent des valeurs saisies à la main.}}')
@@ -511,7 +519,7 @@
       var row = body.appendChild(element('tr', null, item[2] ? 'epTotal' : ''))
       row.appendChild(element('td', item[0]))
       ;[
-        (Math.round(values.guess_km) > 0 ? '≈ ' : '') + number(values.distance, 0), values.measured > 0 && values.used > 0 ? number(values.used / values.measured * 100, 1) : '–',
+        (values.guess_km > Math.max(1, values.distance / 100) ? '≈ ' : '') + number(values.distance, 0), values.measured > 0 && values.used > 0 ? number(values.used / values.measured * 100, 1) : '–',
         about + number(values.home_kwh, 1), aboutCost + number(values.home, 2), number(values.away_kwh, 1), number(values.away, 2),
         aboutCost + number(cost, 2) + (values.unpriced ? ' *' : ''), values.distance > 0 ? number(cost / values.distance * 100, 2) : '–'
       ].forEach(function (text, index) {

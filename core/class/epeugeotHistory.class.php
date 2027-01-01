@@ -14,6 +14,7 @@ class epeugeotHistory {
   const MARGIN = 1800;
   /** Les relevés du compteur ne servent qu'à mesurer les recharges, dont la plus longue absence suivie est de 30 jours */
   const METER_DAYS = 40;
+  const NEW_CAR = 1000; // km : en dessous au premier relevé, les données commencent avec la voiture
   const METER_MIN = .5; // kWh : en dessous, ce n'est pas compté comme une recharge
   /** Recharges passées cherchées dans l'historique Jeedom */
   const METER_MONTHS = 36;
@@ -1131,27 +1132,38 @@ class epeugeotHistory {
    * disparaissent quand les vrais trajets arrivent. Seulement après l'import d'un fichier qui donne le compteur.
    */
   public static function missingDistance($_id, $_now = null) {
+    return self::compareOdometer($_id, $_now)['days'];
+  }
+
+  /** Compteur actuel, et kilomètres déjà au compteur avant les premières données (null si aucun fichier ne le dit). */
+  public static function odometer($_id) {
+    $result = self::compareOdometer($_id, null);
+    return array('km' => $result['km'], 'before' => $result['before']);
+  }
+
+  private static function compareOdometer($_id, $_now) {
     $now = $_now === null ? time() : $_now;
     $points = array();
     foreach (self::query('SELECT `ts`, `km` FROM `epeugeot_odometer` WHERE `eqLogic_id` = :id', array('id' => $_id)) as $row) {
       $points[intval($row['ts'])] = floatval($row['km']);
     }
+    $eqLogic = eqLogic::byId($_id);
+    $cmd = is_object($eqLogic) ? $eqLogic->getCmd('info', 'mileage') : null;
+    $current = is_object($cmd) && is_numeric($cmd->execCmd()) && $cmd->execCmd() > 0 ? floatval($cmd->execCmd()) : null;
     if (count($points) == 0) {
-      return array();
+      return array('days' => array(), 'km' => $current, 'before' => null);
     }
     $first = min(array_keys($points));
     foreach (self::query('SELECT `end_ts`, `mileage` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `mileage` > 0 AND `end_ts` > :first', array('id' => $_id, 'first' => $first)) as $row) {
       $points += array(intval($row['end_ts']) => floatval($row['mileage']));
     }
-    $eqLogic = eqLogic::byId($_id);
-    $cmd = is_object($eqLogic) ? $eqLogic->getCmd('info', 'mileage') : null;
-    if (is_object($cmd) && is_numeric($cmd->execCmd()) && $cmd->execCmd() > 0) {
-      $points[$now] = floatval($cmd->execCmd());
+    if ($current !== null) {
+      $points[$now] = $current;
     }
     ksort($points);
 
     // Écart entre le compteur et les trajets connus, à chaque relevé. Une minute de marge : les fichiers n'ont pas les secondes
-    $trips = self::query('SELECT `start_ts`, `end_ts`, `distance` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `end_ts` > :first ORDER BY `end_ts`', array('id' => $_id, 'first' => $first + 59));
+    $trips = self::query('SELECT `start_ts`, `end_ts`, `distance` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id ORDER BY `end_ts`', array('id' => $_id));
     $driven = array();
     foreach ($trips as $trip) {
       for ($ts = $trip['start_ts']; $ts < $trip['end_ts'] + 86400; $ts += 86400) {
@@ -1171,16 +1183,25 @@ class epeugeotHistory {
       $last = $km;
       $steps[] = array('ts' => $ts, 'gap' => $km - $known);
     }
+    $before = 0;
+    if ($steps[0]['gap'] >= 0 && $steps[0]['gap'] < self::NEW_CAR) {
+      // Voiture presque neuve : ses tout premiers kilomètres sont comptés avec le premier trajet
+      array_unshift($steps, array('ts' => count($trips) > 0 ? min($first, $trips[0]['start_ts']) : $first, 'gap' => 0));
+    } else {
+      $before = $steps[0]['gap'];
+    }
+    // Ce qu'il faut ajouter aux trajets et aux mois saisis pour retrouver le compteur
+    $total = end($steps)['gap'] - $before;
     // Un écart rattrapé ensuite n'est qu'un décalage d'horaire ou un arrondi
     for ($i = count($steps) - 2; $i >= 0; $i--) {
-      $steps[$i]['gap'] = min($steps[$i]['gap'], $steps[$i + 1]['gap']);
+      $steps[$i]['gap'] = max($before, min($steps[$i]['gap'], $steps[$i + 1]['gap']));
     }
 
     $entered = self::enteredDistance($_id);
     $days = array();
     for ($i = 1; $i < count($steps); $i++) {
       $missing = $steps[$i]['gap'] - $steps[$i - 1]['gap'];
-      if ($missing < 5) {
+      if ($missing <= 0) {
         continue;
       }
       $all = $empty = $run = array();
@@ -1189,7 +1210,7 @@ class epeugeotHistory {
         $month = substr($day, 0, 7);
         $all[] = $day;
         if (isset($entered[$month])) {
-          $missing -= $entered[$month] / date('t', $ts); // déjà compté dans la distance saisie à la main
+          $missing -= max(0, $entered[$month]) / date('t', $ts); // déjà compté dans la distance saisie à la main
         }
         if (isset($driven[$day])) {
           $run = array();
@@ -1206,8 +1227,17 @@ class epeugeotHistory {
         $days[$day] = (isset($days[$day]) ? $days[$day] : 0) + $missing / count($free);
       }
     }
+    // Le reste (arrondis, mois saisis à la main) est réparti sur les jours estimés
+    $sum = array_sum($days);
+    $start = date('Y-m', $steps[0]['ts']);
+    $target = max(0, $total - array_sum(array_filter($entered, function ($_month) use ($start) {
+      return $_month >= $start;
+    }, ARRAY_FILTER_USE_KEY)));
+    foreach ($sum > 0 ? $days : array() as $day => $km) {
+      $days[$day] = $km * $target / $sum;
+    }
     ksort($days);
-    return $days;
+    return array('days' => $days, 'km' => $current === null ? $last : $current, 'before' => round($before, 1));
   }
 
   /** Mois dont la distance est saisie à la main : kilomètres en plus des trajets connus. */
@@ -1216,7 +1246,7 @@ class epeugeotHistory {
     foreach (self::query('SELECT `month`, `distance` FROM `epeugeot_month` WHERE `eqLogic_id` = :id AND `distance` IS NOT NULL', array('id' => $_id)) as $row) {
       $from = strtotime($row['month'] . '-01');
       $trips = self::one('SELECT SUM(`distance`) AS `km` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `start_ts` >= :from AND `start_ts` < :to', array('id' => $_id, 'from' => $from, 'to' => strtotime('+1 month', $from)));
-      $result[$row['month']] = max(0, $row['distance'] - floatval($trips['km']));
+      $result[$row['month']] = $row['distance'] - floatval($trips['km']);
     }
     return $result;
   }

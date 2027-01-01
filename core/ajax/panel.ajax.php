@@ -41,6 +41,7 @@ try {
       'home' => epeugeotHistory::home(),
       'since' => epeugeotHistory::since($id),
       'imported' => epeugeotHistory::imported($id),
+      'odometer' => epeugeotHistory::odometer($id),
       'services' => $tariffs,
     ));
   }

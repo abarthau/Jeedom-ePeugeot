@@ -105,7 +105,8 @@ Si le fichier donne le kilométrage au compteur, le plugin calcule aussi les kil
 - ils sont répartis également sur les jours sans trajet connu, et signalés par « ≈ » dans l'onglet **Bilans** ;
 - avec un compte de recharge relevé, l'énergie prise à la maison est estimée pour ces kilomètres, d'après votre consommation moyenne ;
 - une distance saisie dans **Compléter ou corriger un mois** remplace l'estimation de ce mois ;
-- l'estimation diminue quand les vrais trajets sont ajoutés.
+- l'estimation diminue quand les vrais trajets sont ajoutés ;
+- avec la période **Tout**, le total est égal au compteur de la voiture, affiché sous la distance. Si le premier relevé connu dépasse 1 000 km, les kilomètres d'avant sont indiqués à part.
 
 **Retirer ce qui vient d'un fichier** efface les trajets et les recharges par niveau de batterie importés. Les recharges d'un service restent : retirez-les une par une dans la liste.
 
