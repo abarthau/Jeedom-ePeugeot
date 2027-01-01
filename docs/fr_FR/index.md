@@ -11,9 +11,9 @@ Dans la page de configuration du plugin, installez les dépendances, puis démar
 Peugeot renvoie le code de connexion vers son application mobile, pas vers un site. Il faut donc le copier à la main, une seule fois. Faites-le sur un ordinateur, avec Chrome ou Edge.
 
 1. Choisissez votre pays, puis cliquez sur **Ouvrir la page de connexion Peugeot**.
-2. Dans cette page, appuyez sur **F12** et ouvrez l'onglet **Console**.
-3. Connectez-vous, puis validez l'autorisation. La page semble ne rien faire : c'est normal.
-4. Dans la console, un message cite une adresse qui commence par `mymap://oauth2redirect`. Copiez-la en entier. Si elle n'y est pas, cherchez `oauth2redirect` dans l'onglet **Réseau**.
+2. Dans cette page, appuyez sur **F12**, ouvrez l'onglet **Réseau** (*Network*) et cochez **Conserver le journal** (*Preserve log*). Sans cette case, l'adresse est effacée à chaque changement de page.
+3. Connectez-vous, puis validez l'autorisation si elle est demandée. La page change une ou plusieurs fois, puis s'arrête.
+4. Dans le filtre de l'onglet **Réseau**, tapez `oauth2redirect`. Copiez en entier l'adresse qui commence par `mymap://oauth2redirect`. Si rien n'apparaît, videz le filtre, cliquez sur la dernière ligne `authorize` et cherchez `Location` dans ses en-têtes de réponse.
 5. Collez-la dans **Adresse ou code obtenu**, puis cliquez sur **Valider** sans attendre : le code expire vite.
 
 Le véhicule est créé automatiquement. Votre mot de passe Peugeot n'est jamais transmis à Jeedom.

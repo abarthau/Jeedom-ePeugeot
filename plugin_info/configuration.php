@@ -29,9 +29,9 @@ if (!isConnect('admin')) {
       <label class="col-md-4 control-label">{{Se connecter}}</label>
       <div class="col-md-7">
         <ol style="padding-left:18px;">
-          <li>{{Sur un ordinateur, ouvrez la page de connexion puis, dans cette page, appuyez sur F12 et choisissez l'onglet Console (ou Réseau).}}</li>
-          <li>{{Connectez-vous avec le compte de l'application MyPeugeot, puis validez l'autorisation. La page semble ne rien faire : c'est normal.}}</li>
-          <li>{{Copiez l'adresse qui commence par mymap://oauth2redirect et collez-la ci-dessous sans attendre : elle expire vite.}}</li>
+          <li>{{Sur un ordinateur, ouvrez la page de connexion puis, dans cette page, appuyez sur F12 et choisissez l'onglet Réseau (Network). Cochez « Conserver le journal » (Preserve log) : sans cela, l'adresse est effacée à chaque changement de page.}}</li>
+          <li>{{Connectez-vous avec le compte de l'application MyPeugeot, puis validez l'autorisation si elle est demandée. La page change une ou plusieurs fois, puis s'arrête : c'est normal.}}</li>
+          <li>{{Dans le filtre de l'onglet Réseau, tapez oauth2redirect. Copiez l'adresse qui commence par mymap://oauth2redirect et collez-la ci-dessous sans attendre : elle expire vite.}}</li>
         </ol>
         <a class="btn btn-default" id="bt_epAuth"><i class="fas fa-external-link-alt"></i> {{Ouvrir la page de connexion Peugeot}}</a>
       </div>
