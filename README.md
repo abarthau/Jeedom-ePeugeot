@@ -1,8 +1,10 @@
-<p align="center"><img src="plugin_info/epeugeot_icon.png" width="120" alt="Icône du plugin"></p>
+<p align="center"><img src="docs/images/banner.png" alt="e-Peugeot, le plugin Jeedom des véhicules électriques Peugeot"></p>
 
 <h1 align="center">Jeedom – e-Peugeot</h1>
 
 <p align="center">
+  <a href="https://github.com/abarthau/Jeedom-ePeugeot/tags"><img src="https://img.shields.io/github/v/tag/abarthau/Jeedom-ePeugeot?label=version" alt="Version"></a>
+  <a href="https://github.com/abarthau/Jeedom-ePeugeot/actions/workflows/tests.yml"><img src="https://github.com/abarthau/Jeedom-ePeugeot/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL%20v3-blue.svg" alt="Licence GPL v3"></a>
   <img src="https://img.shields.io/badge/Jeedom-4.2%2B-green.svg" alt="Jeedom 4.2+">
   <img src="https://img.shields.io/badge/Debian-11%2B-red.svg" alt="Debian 11+">
@@ -10,7 +12,7 @@
 
 <p align="center">
   Plugin Jeedom <b>gratuit</b> pour les véhicules électriques Peugeot : e-Rifter, e-208, e-2008, e-Partner...<br>
-  📖 <a href="https://abarthau.github.io/Jeedom-ePeugeot/fr_FR/">Documentation complète</a> · <a href="https://abarthau.github.io/Jeedom-ePeugeot/fr_FR/changelog">Changelog</a>
+  📖 <a href="docs/fr_FR/index.md">Documentation</a> · <a href="docs/fr_FR/changelog.md">Changelog</a> · <a href="https://github.com/abarthau/Jeedom-ePeugeot/issues">Signaler un problème</a>
 </p>
 
 ## Fonctionnalités
@@ -23,6 +25,14 @@
 - **Tuile dédiée** : photo, niveau, état de la charge, boutons et limite de charge.
 
 Seules les informations réellement fournies par le véhicule sont créées.
+
+## Aperçu
+
+| Tuile | Trajets et recharges |
+|:---:|:---:|
+| <img src="docs/images/tile.png" width="230" alt="Tuile : batterie, charge, boutons et limite de charge"> | <img src="docs/images/panel.png" width="560" alt="Panneau : carte des trajets, recharges, coûts et bilans mensuels"> |
+
+Captures réalisées avec des données simulées. Fond de carte © contributeurs OpenStreetMap.
 
 ## Ce qu'il faut
 
@@ -39,7 +49,7 @@ Seules les informations réellement fournies par le véhicule sont créées.
    - Utilisateur ou organisation du dépôt : `abarthau`
    - Nom du dépôt : `Jeedom-ePeugeot`
    - Branche : `main`
-3. Activez le plugin, installez les dépendances, démarrez le démon, puis suivez la [connexion du compte](https://abarthau.github.io/Jeedom-ePeugeot/fr_FR/).
+3. Activez le plugin, installez les dépendances, démarrez le démon, puis suivez la [connexion du compte](docs/fr_FR/index.md).
 
 Installation manuelle : copiez ce dépôt dans `/var/www/html/plugins/epeugeot` (nom obligatoire), puis donnez-le à `www-data`.
 
