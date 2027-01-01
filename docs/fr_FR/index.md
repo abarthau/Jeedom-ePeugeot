@@ -222,6 +222,8 @@ Le widget **Complet** réunit presque toutes les infos et commandes. Il n'affich
 
 ![Le widget complet](../images/widget-full.png)
 
+Les boutons et les infos y sont en symboles. Passez la souris dessus pour lire leur nom ; sur un écran tactile, appuyez sur une info. Un symbole **barré** veut dire non : prise non branchée, climatisation arrêtée, contact coupé, alarme inactive, aucune alerte. Une info en **orange** demande votre attention.
+
 Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. 
 **Taille et contenu**
 

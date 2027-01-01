@@ -31,6 +31,6 @@ $html = $card->toHtml();
 check('widget complet : toutes les commandes, aucune position', strpos($html, '"unlock"') !== false && strpos($html, '"mileage"') !== false && strpos($html, '48.123456') === false);
 $card->remove();
 foreach (array('epeugeot' => epeugeot::TILE_INFOS, 'epeugeot_widget' => array_merge(epeugeot::WIDGET_INFOS, epeugeot::FULL_INFOS)) as $name => $sent) {
-  preg_match_all("/\b(?:has|value|on|measure)\('(\w+)'/", file_get_contents(__DIR__ . '/../core/template/dashboard/' . $name . '.html'), $used);
+  preg_match_all("/\b(?:has\(|value\(|on\(|measure\(|flag\('\w+', )'(\w+)'/", file_get_contents(__DIR__ . '/../core/template/dashboard/' . $name . '.html'), $used);
   check($name . ' : reçoit tout ce qu\'il affiche, rien de plus', array_diff($used[1], $sent) == array() && array_diff($sent, $used[1], array('command_status')) == array());
 }

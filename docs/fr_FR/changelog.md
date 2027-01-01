@@ -6,6 +6,7 @@
 - Panneau réorganisé : chaque case du haut a un titre, une unité et le détail maison / services. Les trajets, les recharges et les bilans ont chacun leur onglet, et la période se choisit en un clic.
 - Panneau : période **Tout**, dates au choix avec une fin libre, choix retenu pour la prochaine visite, et date des premières données connues.
 - Bilans : durée au choix pour les graphiques et le tableau (12 derniers mois, une année, tous les mois, comparaison des années), avec une ligne de total.
+- Widget **Complet** : les boutons et les infos sont en symboles, pour un widget bien plus court. Le nom s'affiche au survol, ou d'un appui sur l'info.
 
 ## 1.3.3
 

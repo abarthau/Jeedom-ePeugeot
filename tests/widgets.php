@@ -66,7 +66,7 @@ $template = file_get_contents(__DIR__ . '/../core/template/dashboard/epeugeot_wi
 foreach (epeugeot::widgetParts() as $type => $groups) {
   $parts = array_merge(...array_map('array_keys', array_values($groups)));
   check('cases du modèle ' . $type, isset(epeugeot::widgetTypes()[$type]) && count($parts) == count(array_unique($parts)) && array_filter($parts, function ($_part) use ($template) {
-    return !isset(epeugeot::PART_ACTIONS[$_part]) && strpos($template, 'data-part="' . $_part . '"') === false && strpos($template, "['" . $_part . "', ") === false && strpos($template, "shown('" . $_part . "')") === false;
+    return !isset(epeugeot::PART_ACTIONS[$_part]) && strpos($template, 'data-part="' . $_part . '"') === false && strpos($template, "['" . $_part . "', ") === false && strpos($template, "flag('" . $_part . "', ") === false && strpos($template, "shown('" . $_part . "')") === false;
   }) == array());
 }
 $before = $widgets[0]->refreshed;
