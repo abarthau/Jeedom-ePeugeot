@@ -109,8 +109,27 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			<div role="tabpanel" class="tab-pane active" id="eqlogictab">
 				<!-- Partie gauche de l'onglet "Equipements" -->
 				<!-- Paramètres généraux et spécifiques de l'équipement -->
+				<style>
+					/* Widget : réglages à gauche, aperçu à droite, qui reste à l'écran quand la liste défile */
+					.epSplit { display: flex; align-items: stretch; }
+					.epSplit::before, .epSplit::after { display: none; }
+					.epSplit > div { float: none; flex: 1 1 50%; width: 50%; min-width: 0; }
+					#div_epeugeotStage { position: sticky; top: 10px; z-index: 5; }
+					#div_epeugeotPreview { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 16px; border-radius: 8px; pointer-events: none; }
+					.epParts { column-width: 190px; column-gap: 16px; }
+					.epParts > div { break-inside: avoid; margin-bottom: 8px; }
+					.epParts label { display: block; margin: 0 !important; }
+					@media (max-width: 767px) {
+						/* Petit écran : l'aperçu passe au-dessus et y reste */
+						.epSplit { flex-direction: column-reverse; justify-content: flex-end; }
+						.epSplit > div { width: 100%; flex: none; }
+						.epSplit > .epStageColumn { position: sticky; top: 0; z-index: 5; background: rgb(var(--bg-color, 255, 255, 255)); }
+						#div_epeugeotStage { position: static; }
+						#div_epeugeotStage .help-block { display: none; }
+					}
+				</style>
 				<form class="form-horizontal">
-					<fieldset>
+					<fieldset id="div_epeugeotColumns">
 						<div class="col-lg-6">
 							<legend><i class="fas fa-wrench"></i> {{Paramètres généraux}}</legend>
 							<div class="form-group">
@@ -154,12 +173,107 @@ $eqLogics = eqLogic::byType($plugin->getId());
 									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isVisible" checked>{{Visible}}</label>
 								</div>
 							</div>
-
+							<div class="epWidgetForm" style="display:none;">
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Widget à afficher}}</label>
+									<div class="col-sm-6">
+										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetType">
+											<?php
+											foreach (epeugeot::widgetTypes() as $type => $name) {
+												echo '<option value="' . $type . '">' . $name . '</option>';
+											}
+											?>
+										</select>
+									</div>
+								</div>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Véhicule}}</label>
+									<div class="col-sm-6">
+										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetVehicle">
+											<?php
+											foreach (epeugeot::vehicles() as $vehicle) {
+												echo '<option value="' . $vehicle->getId() . '">' . htmlspecialchars($vehicle->getName()) . '</option>';
+											}
+											?>
+										</select>
+									</div>
+								</div>
+								<div class="form-group" id="div_epeugeotView">
+									<label class="col-sm-4 control-label">{{Image de la voiture}}
+										<sup><i class="fas fa-question-circle tooltips" title="{{Peugeot fournit des photos de votre véhicule, sous plusieurs angles. Si une seule est proposée, cliquez sur Synchroniser dans la page du plugin.}}"></i></sup>
+									</label>
+									<div class="col-sm-6">
+										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetView">
+											<?php
+											$views = 1;
+											foreach (epeugeot::vehicles() as $vehicle) {
+												$views = max($views, count($vehicle->pictures()));
+											}
+											for ($view = 0; $view < $views; $view++) {
+												echo '<option value="' . $view . '">{{Photo Peugeot}} ' . ($view + 1) . '</option>';
+											}
+											?>
+											<option value="drawing">{{Dessin du plugin}}</option>
+										</select>
+									</div>
+								</div>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Couleur du texte}}</label>
+									<div class="col-sm-6">
+										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetText">
+											<option value="light">{{Clair, pour un fond sombre}}</option>
+											<option value="dark">{{Foncé, pour un fond clair}}</option>
+											<option value="theme">{{Selon le thème de Jeedom}}</option>
+										</select>
+									</div>
+								</div>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Taille (pixels)}}
+										<sup><i class="fas fa-question-circle tooltips" title="{{Une taille saisie ici s'applique partout, et la souris ne la change plus dans le Design. Case vide : taille automatique, modifiable dans le Design.}}"></i></sup>
+									</label>
+									<div class="col-sm-6">
+										<input type="number" min="40" max="3000" class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetWidth" placeholder="{{Largeur}}" aria-label="{{Largeur}}" style="width:110px;display:inline-block;"> ×
+										<input type="number" min="40" max="3000" class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetHeight" placeholder="{{Hauteur}}" aria-label="{{Hauteur}}" style="width:110px;display:inline-block;">
+									</div>
+								</div>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{À afficher}}</label>
+									<div class="col-sm-8">
+										<a class="btn btn-default btn-xs epPartsAll" data-all="1">{{Tout cocher}}</a> <a class="btn btn-default btn-xs epPartsAll" data-all="0">{{Tout décocher}}</a>
+										<input type="text" class="eqLogicAttr epPreview" data-l1key="configuration" data-l2key="widgetHide" style="display:none;">
+										<?php
+										foreach (epeugeot::widgetParts() as $type => $groups) {
+											echo '<div class="epParts" data-type="' . $type . '" style="display:none;">';
+											foreach ($groups as $group => $parts) {
+												echo '<div>' . ($group == '' ? '' : '<b style="display:block;">' . $group . '</b>');
+												foreach ($parts as $part => $name) {
+													echo '<label class="checkbox-inline"><input type="checkbox" value="' . $part . '" checked> ' . $name . '</label> ';
+												}
+												echo '</div>';
+											}
+											echo '</div>';
+										}
+										?>
+										<div class="help-block">{{Un élément coché n'apparaît que si votre véhicule donne l'information, et si la commande est aussi cochée « Afficher » dans l'onglet Commandes du véhicule.}}</div>
+									</div>
+								</div>
+							</div>
+							<div class="form-group">
+								<label class="col-sm-4 control-label">{{Description}}</label>
+								<div class="col-sm-6">
+									<textarea class="form-control eqLogicAttr autogrow" data-l1key="comment"></textarea>
+								</div>
+							</div>
 						</div>
 
 						<!-- Partie droite de l'onglet "Équipement" -->
-						<div class="col-lg-6">
-							<legend><i class="fas fa-info"></i> {{Informations}}</legend>
+						<div class="col-lg-6 epStageColumn">
+							<div id="div_epeugeotStage" class="epWidgetForm" style="display:none;">
+								<legend><i class="fas fa-eye"></i> {{Aperçu}} <small id="span_epeugeotZoom"></small></legend>
+								<div id="div_epeugeotPreview"></div>
+								<div class="help-block">{{Le fond est transparent : la couleur autour n'est là que pour l'aperçu. Sauvegardez, puis ajoutez cet équipement à votre Design.}}</div>
+							</div>
+							<legend class="epNotWidget"><i class="fas fa-info"></i> {{Informations}}</legend>
 							<div class="form-group epVehicle">
 								<label class="col-sm-4 control-label">{{Modèle}}</label>
 								<div class="col-sm-8">
@@ -270,107 +384,9 @@ $eqLogics = eqLogic::byType($plugin->getId());
 									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="hidePicture">{{Masquer la photo}}</label>
 								</div>
 							</div>
-							<div class="epWidgetForm" style="display:none;">
-								<div class="form-group">
-									<label class="col-sm-4 control-label">{{Widget à afficher}}</label>
-									<div class="col-sm-6">
-										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetType">
-											<?php
-											foreach (epeugeot::widgetTypes() as $type => $name) {
-												echo '<option value="' . $type . '">' . $name . '</option>';
-											}
-											?>
-										</select>
-									</div>
-								</div>
-								<div class="form-group">
-									<label class="col-sm-4 control-label">{{Véhicule}}</label>
-									<div class="col-sm-6">
-										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetVehicle">
-											<?php
-											foreach (epeugeot::vehicles() as $vehicle) {
-												echo '<option value="' . $vehicle->getId() . '">' . htmlspecialchars($vehicle->getName()) . '</option>';
-											}
-											?>
-										</select>
-									</div>
-								</div>
-								<div class="form-group" id="div_epeugeotView">
-									<label class="col-sm-4 control-label">{{Image de la voiture}}
-										<sup><i class="fas fa-question-circle tooltips" title="{{Peugeot fournit des photos de votre véhicule, sous plusieurs angles. Si une seule est proposée, cliquez sur Synchroniser dans la page du plugin.}}"></i></sup>
-									</label>
-									<div class="col-sm-6">
-										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetView">
-											<?php
-											$views = 1;
-											foreach (epeugeot::vehicles() as $vehicle) {
-												$views = max($views, count($vehicle->pictures()));
-											}
-											for ($view = 0; $view < $views; $view++) {
-												echo '<option value="' . $view . '">{{Photo Peugeot}} ' . ($view + 1) . '</option>';
-											}
-											?>
-											<option value="drawing">{{Dessin du plugin}}</option>
-										</select>
-									</div>
-								</div>
-								<div class="form-group">
-									<label class="col-sm-4 control-label">{{Couleur du texte}}</label>
-									<div class="col-sm-6">
-										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetText">
-											<option value="light">{{Clair, pour un fond sombre}}</option>
-											<option value="dark">{{Foncé, pour un fond clair}}</option>
-											<option value="theme">{{Selon le thème de Jeedom}}</option>
-										</select>
-									</div>
-								</div>
-								<div class="form-group">
-									<label class="col-sm-4 control-label">{{Taille (pixels)}}
-										<sup><i class="fas fa-question-circle tooltips" title="{{Une taille saisie ici s'applique partout, et la souris ne la change plus dans le Design. Case vide : taille automatique, modifiable dans le Design.}}"></i></sup>
-									</label>
-									<div class="col-sm-6">
-										<input type="number" min="40" max="3000" class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetWidth" placeholder="{{Largeur}}" aria-label="{{Largeur}}" style="width:110px;display:inline-block;"> ×
-										<input type="number" min="40" max="3000" class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetHeight" placeholder="{{Hauteur}}" aria-label="{{Hauteur}}" style="width:110px;display:inline-block;">
-									</div>
-								</div>
-								<div class="form-group">
-									<label class="col-sm-4 control-label">{{À afficher}}</label>
-									<div class="col-sm-8">
-										<input type="text" class="eqLogicAttr epPreview" data-l1key="configuration" data-l2key="widgetHide" style="display:none;">
-										<?php
-										foreach (epeugeot::widgetParts() as $type => $groups) {
-											echo '<div class="epParts" data-type="' . $type . '" style="display:none;">';
-											foreach ($groups as $group => $parts) {
-												echo '<div style="margin-bottom:4px;">' . ($group == '' ? '' : '<b style="display:block;">' . $group . '</b>');
-												foreach ($parts as $part => $name) {
-													echo '<label class="checkbox-inline" style="margin:0 12px 0 0;"><input type="checkbox" value="' . $part . '" checked> ' . $name . '</label> ';
-												}
-												echo '</div>';
-											}
-											echo '</div>';
-										}
-										?>
-										<a class="btn btn-default btn-xs epPartsAll" data-all="1">{{Tout cocher}}</a> <a class="btn btn-default btn-xs epPartsAll" data-all="0">{{Tout décocher}}</a>
-										<div class="help-block">{{Un élément coché n'apparaît que si votre véhicule donne l'information, et si la commande est aussi cochée « Afficher » dans l'onglet Commandes du véhicule.}}</div>
-									</div>
-								</div>
-								<div class="form-group">
-									<label class="col-sm-4 control-label">{{Aperçu}}</label>
-									<div class="col-sm-8">
-										<div id="div_epeugeotPreview" style="display:inline-block;max-width:100%;padding:16px;border-radius:8px;pointer-events:none;"></div>
-										<div>{{Le fond est transparent : la couleur autour n'est là que pour l'aperçu. Sauvegardez, puis ajoutez cet équipement à votre Design.}}</div>
-									</div>
-								</div>
-							</div>
 							<div class="form-group epService" style="display:none;">
 								<label class="col-sm-4 control-label">{{Compte de recharge}}</label>
 								<div class="col-sm-8">{{Cet équipement est mis à jour par le relevé du compte, une fois par heure. Le compte se règle dans la configuration du plugin.}}</div>
-							</div>
-							<div class="form-group">
-								<label class="col-sm-4 control-label">{{Description}}</label>
-								<div class="col-sm-6">
-									<textarea class="form-control eqLogicAttr autogrow" data-l1key="comment"></textarea>
-								</div>
 							</div>
 						</div>
 					</fieldset>

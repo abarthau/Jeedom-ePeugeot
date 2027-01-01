@@ -19,6 +19,8 @@ function printEqLogic(_eqLogic) {
   $('.epVehicle').toggle(!isService && !isWidget)
   $('.epService').toggle(isService)
   $('.epWidgetForm').toggle(isWidget)
+  $('.epNotWidget').toggle(!isWidget)
+  $('#div_epeugeotColumns').toggleClass('epSplit', isWidget)
   $('a[href="#commandtab"]').parent().toggle(!isWidget) // un widget n'a pas de commande
   $('#div_epeugeotPreview').empty()
   epeugeotWidgetId = isWidget ? _eqLogic.id : null
@@ -43,8 +45,26 @@ function epeugeotPreview(_settings) {
   epeugeotAjax({ action: 'previewWidget', id: epeugeotWidgetId, type: _type, vehicle: _settings.widgetVehicle, text: _text, view: _settings.widgetView, hide: _settings.widgetHide, width: _settings.widgetWidth, height: _settings.widgetHeight }, function (_html) {
     if (call != epeugeotPreviewCall) return
     $('#div_epeugeotPreview').css('background', _text == 'dark' ? '#e8ebf0' : _text == 'theme' ? 'transparent' : '#0b1f3f').html(_html)
+    epeugeotFit()
   })
 }
+
+/* Réduit l'aperçu si besoin, pour que le widget tienne en entier à l'écran */
+function epeugeotFit() {
+  var box = document.getElementById('div_epeugeotPreview')
+  var stage = document.getElementById('div_epeugeotStage')
+  if (box.firstElementChild === null || stage.offsetWidth == 0) return
+  box.style.zoom = 1
+  box.style.maxWidth = 'none'
+  var height = window.innerHeight * (window.innerWidth < 768 ? .4 : 1) - (window.innerWidth < 768 ? 0 : 230)
+  var zoom = Math.min(1, stage.clientWidth / box.offsetWidth, Math.max(150, height) / box.offsetHeight)
+  box.style.zoom = zoom
+  document.getElementById('span_epeugeotZoom').textContent = zoom < .99 ? '{{réduit à}} ' + Math.round(zoom * 100) + ' %' : ''
+}
+
+window.addEventListener('resize', epeugeotFit)
+// La photo du véhicule change la hauteur du widget une fois chargée
+document.getElementById('div_epeugeotPreview').addEventListener('load', epeugeotFit, true)
 
 $('.epPreview').on('change', function () {
   if (epeugeotWidgetId === null) return

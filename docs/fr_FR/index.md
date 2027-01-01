@@ -201,6 +201,8 @@ Le widget **Complet** réunit presque toutes les infos et commandes. Il n'affich
 Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. 
 **Taille et contenu**
 
+Les réglages sont à gauche et l'aperçu à droite (au-dessus sur un petit écran). L'aperçu change à chaque réglage et reste visible quand la liste défile. Un grand widget y est réduit pour tenir en entier ; sa taille réelle ne change pas.
+
 ![Taille et contenu d'un widget](../images/widget-settings.png)
 
 - **Taille** : largeur et hauteur en pixels. La taille saisie s'applique partout, et la souris ne la change plus dans le Design. Laissez une case vide pour une taille automatique, modifiable dans le Design. La jauge et la voiture s'adaptent à la place disponible ; pour les autres modèles, une hauteur trop petite ajoute un défilement.

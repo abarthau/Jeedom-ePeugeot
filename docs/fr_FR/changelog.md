@@ -4,6 +4,7 @@
 
 - Notification de fin de charge, par la commande de votre choix (application mobile, mail, Telegram...), et nouvelle info **Charge terminée** pour les scénarios.
 - Le temps restant avant la charge complète s'affiche sur la tuile et le widget Charge, à côté de la vitesse et de l'heure de fin.
+- Page d'un widget : réglages à gauche, aperçu à droite. L'aperçu reste à l'écran pendant que vous cochez, et se réduit pour tenir en entier.
 - **Contrôle technique** : saisissez la date du dernier, le plugin calcule la prochaine date limite et vous prévient avant.
 - **Compteur de la prise** : choisissez la commande Jeedom qui mesure votre prise ou votre borne, et les kWh des recharges à la maison sont mesurés au lieu d'être estimés.
 - **Chercher les recharges passées** : retrouve dans l'historique de ce compteur les recharges à la maison que le plugin n'avait pas vues.
