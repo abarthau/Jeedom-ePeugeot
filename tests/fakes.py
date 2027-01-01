@@ -262,7 +262,7 @@ class FakePortal:
         self.sessions, self.posts, self.queries = {}, [], []
         self.evil = False
         self.no_overview = False
-        self.broken_card = 'aucune'
+        self.broken_spots = False
         self.rows = {'501': [self.row(11, 20.5, 8.2, 'FR-EMO-C123'), dict(self.row(12, 3, 1, 'FR-EMO-C123'), ENDDATE_ISO=None)],
                      '502': [self.row(13, 7, None, 'FR-EMO-C999')]}
         fake = self
@@ -322,9 +322,11 @@ class FakePortal:
         if path == '/2fa':
             return http.reply(200, self.CODE)
         if path == '/api/ajax':
-            calls = json.loads(query['requests'])
-            if self.broken_card in [call['params'].get('cardId') for call in calls.values()]:
-                return http.reply(500)
+            # Le vrai site refuse tout le lot si une demande porte sur une carte ou sur une liste de bornes vide
+            for call in json.loads(query['requests']).values():
+                params = call['params']
+                if params.get('cardId') or params.get('rechargeSpotIds') == [] or (self.broken_spots and params.get('rechargeSpotIds')):
+                    return http.reply(500)
             return http.reply(200, json.dumps(self.ajax(json.loads(query['requests'])) if state == 'ok' else []))
         if state != 'ok':
             return http.reply(302, location=base + '/Login/Login')
@@ -339,7 +341,7 @@ class FakePortal:
                 answers.append([{'IDX': spot} for spot in self.spots])
                 continue
             self.queries.append(call['params'])
-            answers.append(self.rows.get(call['params']['cardId'], []))
+            answers.append([] if call['params'].get('rechargeSpotIds') else sum(self.rows.values(), []))
         return answers
 
 

@@ -284,32 +284,30 @@ class EvcNet:
                     raise EvcLogin('La session du compte de recharge a expiré')
                 self.login()
                 spots = self._spots() or []
-            cards = self._cards()
-
-            def query(spot_list, card):
-                return ('transactions', {'rechargeSpotIds': spot_list, 'customerId': None, 'cardId': card,
-                                         'transactions': MAX_ROWS, 'transactionsMaxAge': None, 'mode': None, 'maxCache': 0})
-
-            # Un titulaire de carte n'a pas forcément de borne : l'historique est donc demandé des deux façons
-            calls = [query([], card) for card in cards] + ([query(spots, None)] if spots else []) or [query([], None)]
+            # La même demande que le tableau de bord du site. Avec une carte ou une liste de bornes vide, il répond HTTP 500
+            calls = [('transactions', {'transactions': MAX_ROWS, 'transactionsMaxAge': None, 'maxCache': 0})]
+            if spots:
+                calls.append(('transactions', {'rechargeSpotIds': spots, 'customerId': None, 'cardId': None, 'transactions': MAX_ROWS,
+                                               'transactionsMaxAge': None, 'mode': None, 'maxCache': 0}))
             rows = {}
             for answer in self._answers(calls):
                 for row in answer if isinstance(answer, list) else []:
                     if isinstance(row, dict) and row.get('IDX') is not None:
                         rows[str(row['IDX'])] = row
-            LOG.debug('Portail de recharge : %d carte(s), %d borne(s), %d recharge(s), champs %s', len(cards), len(spots),
-                      len(rows), sorted(next(iter(rows.values()), {})))
+            LOG.debug('Portail de recharge : %d borne(s), %d recharge(s), champs %s', len(spots), len(rows),
+                      sorted(next(iter(rows.values()), {})))
+            total = len(rows)
             if self.card:
                 rows = {key: row for key, row in rows.items() if clean_card(row.get('EXTERNALID')) in ('', self.card)}
             now = datetime.now()
             running = [charge for charge in (parse_running(row, now) for row in rows.values()) if charge]
             self.running = max(running, key=lambda charge: charge['start'], default=None)
             charges = [charge for charge in map(convert, rows.values()) if charge]
-            self.found = {'cards': len(cards), 'spots': len(spots), 'rows': len(rows)}
+            self.found = {'spots': len(spots), 'rows': total}
             if not charges:
                 # De quoi comprendre un compte organisé autrement : noms de champs et de pages, sans aucune valeur
-                LOG.warning('Portail de recharge : aucune recharge terminée. Cartes %d, bornes %d, lignes %d, champs %s, pages %s',
-                            len(cards), len(spots), len(rows), sorted(next(iter(rows.values()), {})), self._pages())
+                LOG.warning('Portail de recharge : aucune recharge terminée. Bornes %d, lignes %d dont %d pour la carte choisie, champs %s, pages %s',
+                            len(spots), total, len(rows), sorted(next(iter(rows.values()), {})), self._pages())
             return charges
 
     def _answers(self, calls):
@@ -349,16 +347,3 @@ class EvcNet:
             return []
         rows = answer[0] if isinstance(answer[0], list) else []
         return sorted({str(row['IDX']) for row in rows if isinstance(row, dict) and row.get('IDX') is not None})
-
-    def _cards(self):
-        try:
-            page = Page(self._follow(self._send('GET', self.url + '/Cards/List')).text)
-        except EvcError as e:
-            LOG.info('Cartes de recharge non lues : %s', e)
-            return []
-        cards = []
-        for texts, links in page.rows:
-            match = next(filter(None, (re.search(r'/Cards/\w+/(\d+)', link) for link in links)), None)
-            if match and (not self.card or self.card in [clean_card(text) for text in texts]):
-                cards.append(match.group(1))
-        return cards

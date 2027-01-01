@@ -357,7 +357,7 @@ if (!isConnect('admin')) {
       byId('in_evcCode').value = ''
       if (result.code) $.fn.showAlert({ message: '{{Un code vous a été envoyé par e-mail : saisissez-le ci-dessous}}', level: 'warning' })
       else if (result.count == 0) {
-        $.fn.showAlert({ message: '{{Compte connecté, mais aucune recharge terminée trouvée. Cartes :}} ' + result.cards + ', {{bornes :}} ' + result.spots + ', {{lignes :}} ' + result.rows
+        $.fn.showAlert({ message: '{{Compte connecté, mais aucune recharge terminée trouvée. Lignes reçues du site :}} ' + result.rows
           + '. {{Videz la case du numéro de carte si elle est remplie, puis recommencez. Le détail est dans le log epeugeotd.}}', level: 'warning' })
       } else $.fn.showAlert({ message: '{{Recharges relevées :}} ' + result.count, level: 'success' })
       showState()

@@ -27,14 +27,14 @@ class EvcNetTest(unittest.TestCase):
         self.assertEqual((charges['evc:11']['kwh'], charges['evc:11']['cost'], charges['evc:11']['place']), (20.5, 8.2, 'Borne du marché'))
         self.assertEqual(charges['evc:11']['end'] - charges['evc:11']['start'], 7200)
         self.assertEqual(charges['evc:13']['cost'], 1)  # prix hors taxe à défaut du prix TTC
-        self.assertEqual([query['cardId'] for query in portal.queries], ['501', '502'])
+        self.assertEqual(portal.queries, [{'transactions': 2000, 'transactionsMaxAge': None, 'maxCache': 0}])  # comme le site
         client.charges()
         self.assertEqual(len(portal.posts), 1)  # une seule connexion
 
     def test_one_card_and_spots(self):
         portal = FakePortal(spots=['77'])
         self.assertEqual([c['id'] for c in self.client(portal, card='fr emo c123').charges()], ['evc:11'])
-        self.assertEqual([(q['cardId'], q['rechargeSpotIds']) for q in portal.queries], [('501', []), (None, ['77'])])
+        self.assertEqual([q.get('rechargeSpotIds') for q in portal.queries], [None, ['77']])
 
     def test_card_only_account(self):
         portal = FakePortal()
@@ -45,11 +45,11 @@ class EvcNetTest(unittest.TestCase):
         self.assertEqual(len(portal.posts), 1)  # session reconnue malgré la réponse vide
 
     def test_one_refused_query(self):
-        portal = FakePortal()
+        portal = FakePortal(spots=['77'])
         client = self.client(portal)
-        portal.broken_card = '502'  # le portail répond 500 dès que cette carte est demandée
-        self.assertEqual([c['id'] for c in client.charges()], ['evc:11'])
-        self.assertEqual(client.found, {'cards': 2, 'spots': 0, 'rows': 2})
+        portal.broken_spots = True  # le portail répond 500 dès que les bornes sont demandées
+        self.assertEqual([c['id'] for c in client.charges()], ['evc:11', 'evc:13'])
+        self.assertEqual(client.found, {'spots': 1, 'rows': 3})
         portal.rows = {}
         self.assertEqual(client.charges(), [])
         self.assertEqual(client.found['rows'], 0)

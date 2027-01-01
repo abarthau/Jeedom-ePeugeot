@@ -100,7 +100,7 @@ class DaemonTest(unittest.TestCase):
         with self.assertRaisesRegex(psa.PsaError, 'refusé'):
             self.daemon.handle({'action': 'evc_code', 'code': '999999'})
         self.assertEqual(self.daemon.handle({'action': 'evc_code', 'code': '123456'}),
-                         {'code': False, 'count': 2, 'cards': 2, 'spots': 0, 'rows': 3})
+                         {'code': False, 'count': 2, 'spots': 0, 'rows': 3})
         self.assertEqual(self.daemon.handle({'action': 'ping'})['evcnet'], 'ok')
         charges = [charge for message in self.api.messages if message['type'] == 'charges' for charge in message['charges']]
         self.assertEqual(sorted(charge['id'] for charge in charges), ['evc:11', 'evc:13'])

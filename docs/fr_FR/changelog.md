@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Correction : aucune recharge n'était relevée sur un compte EVC-net avec une simple carte (Electro-Mob...). Le site refusait la demande du plugin avec une erreur 500. Tout l'historique du compte est maintenant lu.
+
 ## 1.2.0
 
 - Recharges du véhicule comparées à celles de vos services : celles qui n'y figurent pas sont attribuées à la maison, avec votre prix d'électricité.
