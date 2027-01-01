@@ -1,0 +1,215 @@
+<div class="eqLogic eqLogic-widget allowResize epWidget epText-#ep_text# #class#" data-eqType="#eqType#" data-eqLogic_id="#id#" data-eqLogic_uid="#uid#" data-version="#version#" data-translate-category="#translate_category#" data-category="#category#" data-tags="#tags#" style="width: #width#;height: #height#;#style#;background: transparent !important;border: 0 !important;box-shadow: none !important;">
+  <div class="epwBody"></div>
+  <style>
+    .epwBody { padding: 6px; font-size: 15px; line-height: 1.4; text-align: left; white-space: normal; }
+    .epText-light .epwBody { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+    .epText-dark .epwBody { color: #222; }
+    .epwBody [hidden] { display: none !important; }
+    .epwRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .epwRow > span, .epwStrip > b { white-space: nowrap; }
+    .epwSmall { font-size: 13px; }
+    .epwKeys { flex-wrap: wrap; gap: 2px 10px; }
+    .epwCenter { text-align: center; }
+    .epwGauge { display: block; width: 100%; max-width: 220px; margin: 0 auto 4px; }
+    .epwGauge circle { fill: none; stroke-width: 11; }
+    .epwGauge text { fill: currentColor; text-anchor: middle; }
+    .epwTrack { stroke: rgba(150, 150, 150, .45); }
+    .epwArc { stroke: #94ca02; stroke-linecap: round; transition: stroke-dasharray .8s; }
+    .epwArc.epwLow { stroke: #f0913a; }
+    .epwArc.epwCritical { stroke: #f05050; }
+    .epwBar { position: relative; height: 12px; margin: 9px 0 6px; overflow: hidden; border-radius: 6px; background: rgba(150, 150, 150, .45); }
+    .epwFill { height: 100%; border-radius: 6px; background: #94ca02; transition: width .8s; }
+    .epwFill.epwLow { background: #f0913a; }
+    .epwFill.epwCritical { background: #f05050; }
+    .epwMark { position: absolute; top: 0; bottom: 0; width: 2px; background: currentColor; }
+    .epwBtn { padding: 6px 12px; border: 0; border-radius: 8px; background: rgba(150, 150, 150, .4); color: inherit; font-size: 14px; }
+    .epwBtn:hover { background: rgba(150, 150, 150, .6); }
+    .epwBtn.epwOn { background: #94ca02; color: #222; text-shadow: none; }
+    .epwRound { flex: none; width: 46px; height: 46px; padding: 0; border-radius: 50%; font-size: 18px; }
+    .epwStop { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; font-size: 13px; font-weight: normal; }
+    .epwStop input[type=checkbox] { flex: none; margin: 2px 0 0; }
+    .epwBig { font-size: 34px; font-weight: bold; line-height: 1.25; }
+    .epwSplit { display: flex; gap: 2px; height: 10px; margin: 4px 0 8px; overflow: hidden; border-radius: 5px; }
+    .epwHome { background: #5aa9ff; }
+    .epwAway { background: #f07030; }
+    .epwKey { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
+    .epwCar { display: block; width: 100%; max-height: 220px; margin: 0 auto 6px; object-fit: contain; }
+    .epwStrip .epwCar { flex: none; width: 76px; max-height: 60px; margin: 0; }
+    /* Voiture noire sur fond sombre : un liseré clair la détache */
+    .epText-light .epwCar { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px rgba(255, 255, 255, .9)); }
+  </style>
+  <script>
+    (function() {
+      var tile = document.querySelector('.eqLogic[data-eqLogic_uid="#uid#"]')
+      if (!tile) return
+      var data = #ep_data#
+      var infos = data.infos
+      var actions = data.actions
+      var body = tile.querySelector('.epwBody')
+      var bar = '<div class="epwBar"><div class="epwFill"></div><div class="epwMark"></div></div>'
+      var car = '<img class="epwCar" src="plugins/epeugeot/desktop/images/car.svg" alt="">'
+      var layouts = {
+        gauge: '<svg class="epwGauge" viewBox="0 0 120 120"><circle class="epwTrack" cx="60" cy="60" r="50"/><circle class="epwArc" cx="60" cy="60" r="50" transform="rotate(-90 60 60)"/>'
+          + '<text x="60" y="64" font-size="27" font-weight="700" data-ep="level"></text><text x="60" y="81" font-size="13" data-ep="range"></text></svg>'
+          + '<div class="epwCenter"><i class="fas fa-bolt" data-ep="bolt"></i> <span data-ep="state"></span></div>',
+        charge: '<div class="epwRow"><b><i class="fas fa-charging-station"></i> {{Charge}}</b><button type="button" class="epwBtn" data-ep="chargeButton"><i class="fas fa-bolt"></i> <span data-ep="chargeLabel"></span></button></div>'
+          + bar + '<div class="epwRow epwSmall"><span data-ep="speed"></span><span data-ep="end"></span></div>'
+          + '<label class="epwStop"><input type="checkbox"><span></span></label><div class="epwSmall" data-ep="status"></div>',
+        climate: '<div class="epwRow"><div><b><i class="fas fa-fan"></i> {{Climatisation}}</b><div class="epwSmall" data-ep="climate"></div></div>'
+          + '<button type="button" class="epwBtn epwRound" data-ep="climateButton"><i class="fas fa-power-off"></i></button></div><div class="epwSmall" data-ep="status"></div>',
+        cost: '<div class="epwSmall" data-ep="month"></div><div class="epwBig" data-ep="cost"></div><div class="epwSplit"><div class="epwHome"></div><div class="epwAway"></div></div>'
+          + '<div class="epwRow epwSmall epwKeys"><span><span class="epwKey epwHome"></span>{{Maison}} <span data-ep="homeCost"></span></span><span><span class="epwKey epwAway"></span>{{Services}} <span data-ep="awayCost"></span></span></div>',
+        car: car + '<div class="epwRow"><span><i data-ep="lockIcon"></i> <span data-ep="lock"></span></span><span><i data-ep="placeIcon"></i> <span data-ep="place"></span></span></div>'
+          + bar + '<div class="epwRow"><span data-ep="level"></span><span data-ep="range"></span></div>',
+        strip: '<div class="epwRow epwStrip">' + car + '<b data-ep="level"></b><span data-ep="range"></span><i class="fas fa-bolt" data-ep="bolt"></i><i data-ep="lockIcon"></i></div>'
+      }
+
+      function has(_name) {
+        return infos[_name] !== undefined && infos[_name].value !== '' && infos[_name].value !== null
+      }
+
+      function value(_name) {
+        return has(_name) ? infos[_name].value : ''
+      }
+
+      function on(_name) {
+        return Number(value(_name)) == 1
+      }
+
+      function find(_name) {
+        return body.querySelector('[data-ep="' + _name + '"]')
+      }
+
+      function text(_name, _text) {
+        if (find(_name)) find(_name).textContent = _text
+      }
+
+      function icon(_name, _icon) {
+        if (find(_name)) find(_name).className = 'fas ' + _icon
+      }
+
+      function button(_name, _on, _start, _stop, _titles) {
+        var element = find(_name)
+        if (!element) return
+        var action = _on ? _stop : _start
+        element.hidden = !actions[action]
+        element.classList.toggle('epwOn', _on)
+        element.title = _titles[_on ? 1 : 0]
+        element.setAttribute('aria-label', element.title)
+        element.onclick = function() { jeedom.cmd.execute({ id: actions[action] }) }
+      }
+
+      function euros(_value) {
+        return _value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
+      }
+
+      function display() {
+        var charging = on('charging')
+        var level = Math.max(0, Math.min(100, Number(value('battery_level'))))
+        var end = value('charging_end') !== '' ? '{{fin}} ' + String(value('charging_end')).split(' ').pop() : ''
+        text('level', has('battery_level') ? level + ' %' : '–')
+        text('range', has('autonomy') ? value('autonomy') + ' km' : '')
+        var idle = on('moving') ? '{{En route}}' : on('plugged') ? '{{Branchée}}' : has('plugged') ? '{{Non branchée}}' : ''
+        text('state', charging ? '{{En charge}}' + (end ? ' · ' + end : '') : idle)
+        if (find('bolt')) find('bolt').hidden = !charging
+        body.querySelectorAll('.epwArc, .epwFill').forEach(function(_mark) {
+          _mark.classList.toggle('epwLow', level <= 25 && level > 10)
+          _mark.classList.toggle('epwCritical', level <= 10)
+          if (_mark.classList.contains('epwArc')) {
+            _mark.setAttribute('stroke-dasharray', (level * Math.PI) + ' 400')
+            _mark.style.display = level > 0 ? '' : 'none'
+          } else {
+            _mark.style.width = level + '%'
+          }
+        })
+        var limit = Number(value('charge_limit')) || 100
+        body.querySelectorAll('.epwMark').forEach(function(_mark) {
+          _mark.hidden = limit >= 100
+          _mark.style.left = limit + '%'
+        })
+
+        text('speed', (has('battery_level') ? level + ' %' : '–') + (charging ? (Number(value('charging_rate')) > 0 ? ' · ' + value('charging_rate') + ' km/h' : '') : idle ? ' · ' + idle : ''))
+        text('end', charging ? end : limit < 100 ? '{{limite}} ' + limit + ' %' : '')
+        text('chargeLabel', charging ? '{{Arrêter}}' : '{{Démarrer}}')
+        button('chargeButton', charging, 'charge_start', 'charge_stop', ['{{Démarrer la charge}}', '{{Arrêter la charge}}'])
+        var option = body.querySelector('.epwStop')
+        if (option) {
+          var stop = on('offpeak_stop')
+          option.hidden = !actions.offpeak_stop_on || !actions.offpeak_stop_off || (!data.offpeak && !stop)
+          option.querySelector('input').checked = stop
+          option.querySelector('span').textContent = stop ? '{{Arrêt de la charge le}} ' + String(value('offpeak_stop_at')).replace(' ', ' {{à}} ') : '{{Arrêter à la fin des heures creuses}}'
+        }
+
+        text('climate', (on('precond') ? '{{En marche}}' : '{{Arrêtée}}') + (has('outside_temp') ? ' · {{dehors}} ' + Number(value('outside_temp')).toLocaleString('fr-FR') + ' °C' : ''))
+        button('climateButton', on('precond'), 'precond_start', 'precond_stop', ['{{Démarrer la climatisation}}', '{{Arrêter la climatisation}}'])
+
+        var total = Number(value('month_cost'))
+        var home = Number(value('month_home_cost'))
+        var away = Math.max(0, total - home)
+        text('month', '{{Recharges}} · ' + new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))
+        text('cost', has('month_cost') ? euros(total) : '–')
+        text('homeCost', has('month_cost') ? euros(home) : '–')
+        text('awayCost', has('month_cost') ? euros(away) : '–')
+        var split = body.querySelector('.epwSplit')
+        if (split) {
+          split.hidden = total <= 0
+          split.querySelector('.epwHome').style.flex = home + ' 0 0'
+          split.querySelector('.epwAway').style.flex = away + ' 0 0'
+        }
+
+        icon('lockIcon', !has('locked') ? '' : on('locked') ? 'fa-lock' : 'fa-lock-open')
+        text('lock', !has('locked') ? '' : on('locked') ? '{{Verrouillée}}' : '{{Déverrouillée}}')
+        icon('placeIcon', !has('at_home') ? '' : on('at_home') ? 'fa-home' : 'fa-map-marker-alt')
+        text('place', !has('at_home') ? '' : on('at_home') ? '{{À la maison}}' : '{{À}} ' + Number(value('home_distance')).toLocaleString('fr-FR') + ' km')
+      }
+
+      if (!data.found) {
+        body.textContent = '{{Véhicule introuvable : choisissez-le dans les réglages de ce widget}}'
+        return
+      }
+      body.innerHTML = layouts[data.type]
+      var photo = body.querySelector('.epwCar')
+      if (photo && data.picture) {
+        var drawing = photo.getAttribute('src')
+        photo.referrerPolicy = 'no-referrer'
+        photo.addEventListener('error', function() { photo.src = drawing }, { once: true })
+        photo.src = data.picture
+      }
+
+      // Jeedom ignore une fonction au texte identique à une fonction déjà inscrite :
+      // chaque information a donc la sienne, propre à ce widget.
+      Object.keys(infos).forEach(function(_name) {
+        var update = new Function('_options', "document.dispatchEvent(new CustomEvent('ep#uid#', { detail: { name: '" + _name + "', value: _options.value } }))")
+        if (typeof jeedom.cmd.addUpdateFunction == 'function') {
+          jeedom.cmd.addUpdateFunction(infos[_name].id, update)
+        } else {
+          // Anciennes versions : une seule fonction par information, la précédente est donc appelée aussi
+          var previous = jeedom.cmd.update[infos[_name].id]
+          jeedom.cmd.update[infos[_name].id] = function(_options) {
+            if (typeof previous == 'function') previous(_options)
+            update(_options)
+          }
+        }
+      })
+      var timer = null
+      document.addEventListener('ep#uid#', function(_event) {
+        infos[_event.detail.name].value = _event.detail.value
+        display()
+        if (_event.detail.name == 'command_status') {
+          // Résultat d'une commande : affiché un moment, pour savoir si elle est passée
+          text('status', _event.detail.value)
+          clearTimeout(timer)
+          timer = setTimeout(function() { text('status', '') }, 30000)
+        }
+      })
+      var option = body.querySelector('.epwStop input')
+      if (option) {
+        option.addEventListener('change', function() {
+          jeedom.cmd.execute({ id: actions[this.checked ? 'offpeak_stop_on' : 'offpeak_stop_off'] })
+          setTimeout(display, 4000) // en cas de refus, la case revient à l'état réel
+        })
+      }
+      display()
+    })()
+  </script>
+</div>

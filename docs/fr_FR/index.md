@@ -131,6 +131,18 @@ L'info **Dernière commande** suit chaque ordre : envoyée, réveil du véhicule
 
 La limite de charge dépend des lectures : la charge peut dépasser le niveau choisi de quelques pour cent. Jeedom et le démon doivent rester allumés.
 
+### Widgets pour les Designs
+
+![Les six widgets](../images/widgets.png)
+
+1. Dans la page du plugin, cliquez sur **Ajouter un widget**. Ses réglages s'ouvrent.
+2. Choisissez le **widget à afficher** : jauge batterie, charge, climatisation, coût du mois, silhouette ou bandeau compact. L'aperçu se met à jour aussitôt.
+3. Pour la silhouette et le bandeau, choisissez l'**image de la voiture** : les photos fournies par Peugeot, sous plusieurs angles, ou le dessin du plugin. Si une seule photo est proposée, cliquez une fois sur **Synchroniser** dans la page du plugin.
+4. Choisissez la couleur du texte selon le fond de votre Design, puis sauvegardez.
+5. Dans votre Design, passez en mode édition, puis clic droit > **Ajouter équipement**, et choisissez le widget. Il est dans le même objet que le véhicule.
+
+Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. Pour l'agrandir, réglez sa taille ou son zoom dans les paramètres d'affichage du Design.
+
 ### Arrêter la charge à la fin des heures creuses
 
 Cochez l'option sur la tuile : elle affiche la date et l'heure de l'arrêt. Il faut avoir saisi vos heures creuses dans la configuration et activé les commandes à distance.

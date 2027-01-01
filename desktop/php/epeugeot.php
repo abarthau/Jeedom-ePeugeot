@@ -27,6 +27,11 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				<br>
 				<span>{{Synchroniser}}</span>
 			</div>
+			<div class="cursor logoSecondary" id="bt_epeugeotWidget">
+				<i class="fas fa-palette"></i>
+				<br>
+				<span>{{Ajouter un widget}}</span>
+			</div>
 			<a class="cursor logoSecondary" href="index.php?v=d&m=epeugeot&p=panel">
 				<i class="fas fa-route"></i>
 				<br>
@@ -51,20 +56,31 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			echo '<a class="btn roundedRight hidden" id="bt_pluginDisplayAsTable" data-coreSupport="1" data-state="0"><i class="fas fa-grip-lines"></i></a>';
 			echo '</div>';
 			echo '</div>';
-			// Liste des équipements du plugin
-			echo '<div class="eqLogicThumbnailContainer">';
-			foreach ($eqLogics as $eqLogic) {
-				$opacity = ($eqLogic->getIsEnable()) ? '' : 'disableCard';
-				echo '<div class="eqLogicDisplayCard cursor ' . $opacity . '" data-eqLogic_id="' . $eqLogic->getId() . '">';
-				echo '<img src="' . $eqLogic->getImage() . '" onerror="this.onerror=null;this.src=\'plugins/epeugeot/plugin_info/epeugeot_icon.png\'"/>';
-				echo '<br>';
-				echo '<span class="name">' . $eqLogic->getHumanName(true, true) . '</span>';
-				echo '<span class="hiddenAsCard displayTableRight hidden">';
-				echo ($eqLogic->getIsVisible() == 1) ? '<i class="fas fa-eye" title="{{Equipement visible}}"></i>' : '<i class="fas fa-eye-slash" title="{{Equipement non visible}}"></i>';
-				echo '</span>';
+			// Véhicules et compte de recharge, puis widgets
+			$widgets = epeugeot::widgets();
+			foreach (array(array_udiff($eqLogics, $widgets, function ($_a, $_b) {
+				return $_a->getId() - $_b->getId();
+			}), $widgets) as $index => $group) {
+				if ($index == 1) {
+					echo '<legend><i class="fas fa-palette"></i> {{Widgets pour les Designs}}</legend>';
+				}
+				echo '<div class="eqLogicThumbnailContainer">';
+				foreach ($group as $eqLogic) {
+					$opacity = ($eqLogic->getIsEnable()) ? '' : 'disableCard';
+					echo '<div class="eqLogicDisplayCard cursor ' . $opacity . '" data-eqLogic_id="' . $eqLogic->getId() . '">';
+					echo '<img src="' . $eqLogic->getImage() . '" onerror="this.onerror=null;this.src=\'plugins/epeugeot/plugin_info/epeugeot_icon.png\'"/>';
+					echo '<br>';
+					echo '<span class="name">' . $eqLogic->getHumanName(true, true) . '</span>';
+					echo '<span class="hiddenAsCard displayTableRight hidden">';
+					echo ($eqLogic->getIsVisible() == 1) ? '<i class="fas fa-eye" title="{{Equipement visible}}"></i>' : '<i class="fas fa-eye-slash" title="{{Equipement non visible}}"></i>';
+					echo '</span>';
+					echo '</div>';
+				}
+				if ($index == 1 && count($widgets) == 0) {
+					echo '<span>{{Aucun pour l\'instant : cliquez sur Ajouter un widget.}}</span>';
+				}
 				echo '</div>';
 			}
-			echo '</div>';
 		}
 		?>
 	</div> <!-- /.eqLogicThumbnailDisplay -->
@@ -188,6 +204,68 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								<div class="col-sm-8">
 									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="widgetStandard">{{Utiliser la tuile standard de Jeedom}}</label>
 									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="hidePicture">{{Masquer la photo}}</label>
+								</div>
+							</div>
+							<div class="epWidgetForm" style="display:none;">
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Widget à afficher}}</label>
+									<div class="col-sm-6">
+										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetType">
+											<?php
+											foreach (epeugeot::widgetTypes() as $type => $name) {
+												echo '<option value="' . $type . '">' . $name . '</option>';
+											}
+											?>
+										</select>
+									</div>
+								</div>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Véhicule}}</label>
+									<div class="col-sm-6">
+										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetVehicle">
+											<?php
+											foreach (epeugeot::vehicles() as $vehicle) {
+												echo '<option value="' . $vehicle->getId() . '">' . htmlspecialchars($vehicle->getName()) . '</option>';
+											}
+											?>
+										</select>
+									</div>
+								</div>
+								<div class="form-group" id="div_epeugeotView">
+									<label class="col-sm-4 control-label">{{Image de la voiture}}
+										<sup><i class="fas fa-question-circle tooltips" title="{{Peugeot fournit des photos de votre véhicule, sous plusieurs angles. Si une seule est proposée, cliquez sur Synchroniser dans la page du plugin.}}"></i></sup>
+									</label>
+									<div class="col-sm-6">
+										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetView">
+											<?php
+											$views = 1;
+											foreach (epeugeot::vehicles() as $vehicle) {
+												$views = max($views, count($vehicle->pictures()));
+											}
+											for ($view = 0; $view < $views; $view++) {
+												echo '<option value="' . $view . '">{{Photo Peugeot}} ' . ($view + 1) . '</option>';
+											}
+											?>
+											<option value="drawing">{{Dessin du plugin}}</option>
+										</select>
+									</div>
+								</div>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Couleur du texte}}</label>
+									<div class="col-sm-6">
+										<select class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetText">
+											<option value="light">{{Clair, pour un fond sombre}}</option>
+											<option value="dark">{{Foncé, pour un fond clair}}</option>
+											<option value="theme">{{Selon le thème de Jeedom}}</option>
+										</select>
+									</div>
+								</div>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Aperçu}}</label>
+									<div class="col-sm-8">
+										<div id="div_epeugeotPreview" style="display:inline-block;max-width:100%;padding:16px;border-radius:8px;pointer-events:none;"></div>
+										<div>{{Le fond est transparent : la couleur autour n'est là que pour l'aperçu. Sauvegardez, puis ajoutez cet équipement à votre Design.}}</div>
+									</div>
 								</div>
 							</div>
 							<div class="form-group epService" style="display:none;">

@@ -128,6 +128,7 @@ try {
   check('démon arrêté signalé', strpos($e->getMessage(), 'démon') !== false);
 }
 require __DIR__ . '/offpeak.php';
+require __DIR__ . '/widgets.php';
 require __DIR__ . '/attribution.php';
 require __DIR__ . '/ajax.php';
 

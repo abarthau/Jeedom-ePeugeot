@@ -234,10 +234,130 @@ class epeugeot extends eqLogic {
     return $this->getLogicalId() == self::SERVICE;
   }
 
-  /** Véhicules actifs, sans l'équipement du compte de recharge. */
+  /* ------------------------- Widgets pour les Designs ------------------------ */
+
+  /** Un Design n'affiche qu'une fois un équipement : chaque widget est donc un équipement, sans commande. */
+  public function isWidget() {
+    return strpos((string) $this->getLogicalId(), 'widget-') === 0;
+  }
+
+  public static function widgetTypes() {
+    return array(
+      'gauge' => __('Jauge batterie', __FILE__),
+      'charge' => __('Charge', __FILE__),
+      'climate' => __('Climatisation', __FILE__),
+      'cost' => __('Coût du mois', __FILE__),
+      'car' => __('Silhouette', __FILE__),
+      'strip' => __('Bandeau compact', __FILE__),
+    );
+  }
+
+  /** Photos du véhicule fournies par Peugeot, une par angle de vue. */
+  public function pictures() {
+    $pictures = $this->getConfiguration('pictures');
+    if (!is_array($pictures) || count($pictures) == 0) {
+      $pictures = array($this->getConfiguration('picture'));
+    }
+    return array_values(array_filter($pictures, function ($_url) {
+      return is_string($_url) && strpos($_url, 'https://') === 0;
+    }));
+  }
+
+  /** Widgets d'un véhicule, ou tous. */
+  public static function widgets($_vehicleId = null) {
+    return array_values(array_filter(eqLogic::byType(__CLASS__), function ($_eqLogic) use ($_vehicleId) {
+      return $_eqLogic->isWidget() && ($_vehicleId === null || $_eqLogic->getConfiguration('widgetVehicle') == $_vehicleId);
+    }));
+  }
+
+  /** Crée un widget pour le premier véhicule, du premier modèle pas encore utilisé. */
+  public static function addWidget() {
+    $vehicles = self::vehicles();
+    if (count($vehicles) == 0) {
+      throw new Exception(__('Ajoutez d\'abord votre véhicule avec le bouton Synchroniser', __FILE__));
+    }
+    $vehicle = $vehicles[0];
+    $types = self::widgetTypes();
+    $used = array();
+    foreach (self::widgets($vehicle->getId()) as $widget) {
+      $used[] = $widget->getConfiguration('widgetType');
+    }
+    $free = array_values(array_diff(array_keys($types), $used));
+    $type = count($free) > 0 ? $free[0] : 'gauge';
+    $names = array_map(function ($_eqLogic) {
+      return $_eqLogic->getName();
+    }, eqLogic::all());
+    // Jeedom refuse deux équipements de même nom dans un objet
+    $name = 'Widget ' . $types[$type];
+    for ($i = 2; in_array($name, $names); $i++) {
+      $name = 'Widget ' . $types[$type] . ' ' . $i;
+    }
+    $widget = new epeugeot();
+    $widget->setEqType_name(__CLASS__);
+    $widget->setLogicalId('widget-' . uniqid());
+    $widget->setName($name);
+    $widget->setObject_id($vehicle->getObject_id() ?: null);
+    $widget->setIsEnable(1);
+    $widget->setIsVisible(0); // fait pour les Designs : pas de doublon sur le Dashboard
+    $widget->setDisplay('width', '270px');
+    $widget->setConfiguration('widgetType', $type);
+    $widget->setConfiguration('widgetVehicle', $vehicle->getId());
+    $widget->setConfiguration('widgetText', 'light');
+    $widget->setConfiguration('widgetView', '0');
+    $widget->save();
+    return $widget->getId();
+  }
+
+  /** Aperçu d'un réglage de widget, sans l'enregistrer. */
+  public static function previewWidget($_id, $_type, $_vehicleId, $_text, $_view = '0') {
+    $widget = eqLogic::byId($_id);
+    if (!is_object($widget) || $widget->getEqType_name() != __CLASS__ || !$widget->isWidget()) {
+      throw new Exception(__('Widget introuvable', __FILE__));
+    }
+    $widget = clone $widget;
+    $widget->setConfiguration('widgetType', $_type);
+    $widget->setConfiguration('widgetVehicle', $_vehicleId);
+    $widget->setConfiguration('widgetText', $_text);
+    $widget->setConfiguration('widgetView', $_view);
+    return $widget->toHtml('dplan');
+  }
+
+  public function refreshWidget() {
+    parent::refreshWidget();
+    if (!$this->isWidget() && !$this->isService()) {
+      foreach (self::widgets($this->getId()) as $widget) {
+        $widget->refreshWidget();
+      }
+    }
+  }
+
+  private function widgetHtml($_version) {
+    $replace = $this->preToHtml($_version);
+    if (!is_array($replace)) {
+      return $replace;
+    }
+    $vehicle = eqLogic::byId($this->getConfiguration('widgetVehicle'));
+    $type = $this->getConfiguration('widgetType');
+    $data = array('found' => false);
+    if (is_object($vehicle) && $vehicle->getEqType_name() == __CLASS__ && !$vehicle->isWidget() && !$vehicle->isService() && $vehicle->hasRight('r')) {
+      $data = $vehicle->tileData();
+      unset($data['infos']['latitude'], $data['infos']['longitude']);
+      $pictures = $vehicle->pictures();
+      $view = $this->getConfiguration('widgetView');
+      // Sans photo, le widget affiche le dessin du plugin
+      $data['picture'] = ($view === 'drawing' || count($pictures) == 0) ? '' : (isset($pictures[intval($view)]) ? $pictures[intval($view)] : $pictures[0]);
+      $data['found'] = true;
+      $data['type'] = isset(self::widgetTypes()[$type]) ? $type : 'gauge';
+    }
+    $text = $this->getConfiguration('widgetText');
+    $replace['#ep_text#'] = in_array($text, array('dark', 'theme')) ? $text : 'light';
+    return $this->renderTile($_version, $replace, $data, 'epeugeot_widget');
+  }
+
+  /** Véhicules actifs, sans l'équipement du compte de recharge ni les widgets. */
   public static function vehicles() {
     return array_values(array_filter(eqLogic::byType(__CLASS__, true), function ($_eqLogic) {
-      return !$_eqLogic->isService();
+      return !$_eqLogic->isService() && !$_eqLogic->isWidget();
     }));
   }
 
@@ -392,6 +512,9 @@ class epeugeot extends eqLogic {
       foreach (array('brand', 'label', 'motorization', 'picture') as $key) {
         $eqLogic->setConfiguration($key, $vehicle[$key]);
       }
+      if (!empty($vehicle['pictures'])) {
+        $eqLogic->setConfiguration('pictures', $vehicle['pictures']);
+      }
       if (count($vehicle['services']) > 0) {
         $eqLogic->setConfiguration('services', implode(', ', $vehicle['services']));
       }
@@ -402,6 +525,9 @@ class epeugeot extends eqLogic {
   }
 
   public function getImage() {
+    if ($this->isWidget()) {
+      return 'plugins/epeugeot/desktop/images/car.svg';
+    }
     if ($this->isService()) {
       return 'plugins/epeugeot/desktop/images/charge.svg';
     }
@@ -456,10 +582,15 @@ class epeugeot extends eqLogic {
   }
 
   public function preRemove() {
-    epeugeotHistory::removeVehicle($this->getId());
+    if (!$this->isWidget()) {
+      epeugeotHistory::removeVehicle($this->getId());
+    }
   }
 
   public function postSave() {
+    if ($this->isWidget()) {
+      return;
+    }
     $this->createCommands();
     if ($this->isService()) {
       return;
@@ -469,6 +600,9 @@ class epeugeot extends eqLogic {
   }
 
   public function postRemove() {
+    if ($this->isWidget()) {
+      return;
+    }
     if ($this->isService()) {
       config::save('evcNoEquipment', 1, __CLASS__);
       return;
@@ -732,6 +866,9 @@ class epeugeot extends eqLogic {
 
   /** Crée les actions et la limite de charge. Les commandes existantes, peut-être personnalisées, sont conservées. */
   public function createCommands() {
+    if ($this->isWidget()) {
+      return;
+    }
     $infos = self::infoDefinitions();
     $created = array();
     if (!$this->isService() && !is_object($this->getCmd('info', 'charge_limit'))) {
@@ -789,6 +926,9 @@ class epeugeot extends eqLogic {
   /* ---------------------------------- Tuile --------------------------------- */
 
   public function toHtml($_version = 'dashboard') {
+    if ($this->isWidget()) {
+      return $this->widgetHtml($_version);
+    }
     if ($this->isService() || $this->getConfiguration('widgetStandard', 0) == 1) {
       return parent::toHtml($_version);
     }
@@ -796,6 +936,11 @@ class epeugeot extends eqLogic {
     if (!is_array($replace)) {
       return $replace;
     }
+    return $this->renderTile($_version, $replace, $this->tileData(), 'epeugeot');
+  }
+
+  /** Valeurs et commandes du véhicule, pour la tuile et les widgets. */
+  private function tileData() {
     $picture = $this->getConfiguration('picture');
     $data = array(
       'infos' => array(),
@@ -810,11 +955,15 @@ class epeugeot extends eqLogic {
         $data['actions'][$cmd->getLogicalId()] = $cmd->getId();
       }
     }
+    return $data;
+  }
+
+  private function renderTile($_version, $_replace, $_data, $_template) {
     // Textes venant de Peugeot : aucun caractère HTML ne doit passer dans le script
-    $replace['#ep_data#'] = json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    $_replace['#ep_data#'] = json_encode($_data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     // Le coeur ne traduit pas les modèles des plugins : sans cela, les accolades {{ }} s'affichent
-    $template = translate::exec(getTemplate('core', 'dashboard', 'epeugeot', __CLASS__), 'plugins/epeugeot/core/template/dashboard/epeugeot.html');
-    return $this->postToHtml($_version, template_replace($replace, $template));
+    $template = translate::exec(getTemplate('core', 'dashboard', $_template, __CLASS__), 'plugins/epeugeot/core/template/dashboard/' . $_template . '.html');
+    return $this->postToHtml($_version, template_replace($_replace, $template));
   }
 }
 

@@ -190,10 +190,11 @@ class Psa:
         data = self.get(f'{API}/connectedcar/v4/user/vehicles')
         result = []
         for vehicle in ((data or {}).get('_embedded') or {}).get('vehicles') or []:
+            pictures = [url for url in vehicle.get('pictures') or [] if str(url).startswith('https://')]
             result.append({
                 'id': vehicle['id'], 'vin': vehicle['vin'], 'brand': vehicle.get('brand') or '',
                 'label': vehicle.get('label') or '', 'motorization': vehicle.get('motorization') or '',
-                'picture': next(iter(vehicle.get('pictures') or []), ''),
+                'picture': next(iter(pictures), ''), 'pictures': pictures,
             })
         return result
 

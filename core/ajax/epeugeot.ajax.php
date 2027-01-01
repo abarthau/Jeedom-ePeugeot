@@ -62,6 +62,12 @@ try {
       }
       ajax::success($count);
       break;
+    case 'addWidget':
+      ajax::success(epeugeot::addWidget());
+      break;
+    case 'previewWidget':
+      ajax::success(epeugeot::previewWidget(init('id'), init('type'), init('vehicle'), init('text'), init('view')));
+      break;
     case 'sync':
       $result = epeugeot::request(array('action' => 'vehicles'), 180);
       ajax::success(epeugeot::sync($result['vehicles']));

@@ -15,9 +15,62 @@ $("#table_cmd").sortable({
 /* Appelée par Jeedom à l'ouverture d'un équipement : le compte de recharge n'a pas les réglages d'un véhicule */
 function printEqLogic(_eqLogic) {
   var isService = _eqLogic.logicalId == 'evcnet'
-  $('.epVehicle').toggle(!isService)
+  var isWidget = String(_eqLogic.logicalId).indexOf('widget-') === 0
+  $('.epVehicle').toggle(!isService && !isWidget)
   $('.epService').toggle(isService)
+  $('.epWidgetForm').toggle(isWidget)
+  $('a[href="#commandtab"]').parent().toggle(!isWidget) // un widget n'a pas de commande
+  $('#div_epeugeotPreview').empty()
+  epeugeotWidgetId = isWidget ? _eqLogic.id : null
+  if (isWidget) {
+    epeugeotPreview(_eqLogic.configuration.widgetType, _eqLogic.configuration.widgetVehicle, _eqLogic.configuration.widgetText, _eqLogic.configuration.widgetView)
+  }
 }
+
+var epeugeotWidgetId = null
+var epeugeotPreviewCall = 0
+
+/* Aperçu du widget avec les vraies valeurs du véhicule. Ses boutons sont sans effet. */
+function epeugeotPreview(_type, _vehicle, _text, _view) {
+  $('#div_epeugeotView').toggle(_type == 'car' || _type == 'strip')
+  var call = ++epeugeotPreviewCall
+  epeugeotAjax({ action: 'previewWidget', id: epeugeotWidgetId, type: _type, vehicle: _vehicle, text: _text, view: _view }, function (_html) {
+    if (call != epeugeotPreviewCall) return
+    $('#div_epeugeotPreview').css('background', _text == 'dark' ? '#e8ebf0' : _text == 'theme' ? 'transparent' : '#0b1f3f').html(_html)
+  })
+}
+
+$('.epPreview').on('change', function () {
+  if (epeugeotWidgetId === null) return
+  var value = function (_key) { return $('.epPreview[data-l2key=' + _key + ']').val() }
+  epeugeotPreview(value('widgetType'), value('widgetVehicle'), value('widgetText'), value('widgetView'))
+})
+
+function epeugeotAjax(_data, _success) {
+  $.ajax({
+    type: 'POST',
+    url: 'plugins/epeugeot/core/ajax/epeugeot.ajax.php',
+    data: _data,
+    dataType: 'json',
+    error: function (request, status, error) {
+      handleAjaxError(request, status, error)
+    },
+    success: function (data) {
+      if (data.state != 'ok') {
+        $.fn.showAlert({ message: data.result, level: 'danger' })
+        return
+      }
+      _success(data.result)
+    }
+  })
+}
+
+/* Nouveau widget : ses réglages s'ouvrent aussitôt */
+document.getElementById('bt_epeugeotWidget').addEventListener('click', function () {
+  epeugeotAjax({ action: 'addWidget' }, function (_id) {
+    window.location.href = 'index.php?v=d&m=epeugeot&p=epeugeot&id=' + _id
+  })
+})
 
 /* Fonction permettant l'affichage des commandes dans l'équipement */
 function addCmdToTable(_cmd) {
@@ -85,21 +138,8 @@ function addCmdToTable(_cmd) {
 /* Recherche des véhicules du compte */
 document.getElementById('bt_epeugeotSync').addEventListener('click', function () {
   $.fn.showAlert({ message: '{{Synchronisation en cours...}}', level: 'info' })
-  $.ajax({
-    type: 'POST',
-    url: 'plugins/epeugeot/core/ajax/epeugeot.ajax.php',
-    data: { action: 'sync' },
-    dataType: 'json',
-    error: function (request, status, error) {
-      handleAjaxError(request, status, error)
-    },
-    success: function (data) {
-      if (data.state != 'ok') {
-        $.fn.showAlert({ message: data.result, level: 'danger' })
-        return
-      }
-      $.fn.showAlert({ message: '{{Véhicules ajoutés :}} ' + data.result.created + ', {{mis à jour :}} ' + data.result.updated, level: 'success' })
-      setTimeout(function () { window.location.reload() }, 1500)
-    }
+  epeugeotAjax({ action: 'sync' }, function (_result) {
+    $.fn.showAlert({ message: '{{Véhicules ajoutés :}} ' + _result.created + ', {{mis à jour :}} ' + _result.updated, level: 'success' })
+    setTimeout(function () { window.location.reload() }, 1500)
   })
 })

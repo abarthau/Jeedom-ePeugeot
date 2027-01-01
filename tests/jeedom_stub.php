@@ -170,7 +170,9 @@ class eqLogic {
     }));
     $this->postRemove();
   }
+  public $refreshed = 0;
   public function refreshWidget() {
+    $this->refreshed++;
   }
   public function preInsert() {
   }

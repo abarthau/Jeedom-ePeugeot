@@ -3,6 +3,7 @@
 ## 1.3.0
 
 - Tuile : option pour arrêter la charge à la fin des prochaines heures creuses, aussi disponible en commandes pour les scénarios.
+- Six widgets à fond transparent pour les Designs, à choisir dans la page du plugin (**Ajouter un widget**).
 - Panneau : valeur et unité affichées au-dessus de chaque barre des graphiques.
 
 ## 1.2.1
