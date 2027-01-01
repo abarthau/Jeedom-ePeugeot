@@ -1741,6 +1741,14 @@ class epeugeotHistory {
     }
   }
 
+  /** Les 12 derniers mois du bilan, pour le widget. */
+  public static function report($_id) {
+    $keys = array_flip(array('month', 'distance', 'guess_km', 'used', 'measured', 'home', 'away', 'guess', 'home_kwh', 'away_kwh', 'guess_kwh', 'unpriced'));
+    return array_map(function ($_month) use ($keys) {
+      return array_intersect_key($_month, $keys);
+    }, array_slice(self::months($_id), -12));
+  }
+
   /** Informations Jeedom tirées de l'historique. */
   public static function totals($_id) {
     $months = self::months($_id);

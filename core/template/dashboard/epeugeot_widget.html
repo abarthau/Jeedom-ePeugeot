@@ -54,13 +54,40 @@
     /* Symbole barré : fermé, coupé ou absent */
     .epwNo > i { position: relative; opacity: .65; }
     .epwNo > i::after { content: ""; position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: currentColor; transform: rotate(-45deg); }
+    .epwWords { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 3px 14px; }
+    .epwWords .epwChip { position: relative; padding-left: 25px; cursor: default; }
+    .epwWords .epwChip > i { position: absolute; top: 3px; left: 0; margin: 0; }
+    .epwWords .epwName { margin-right: 6px; font-weight: normal; }
+    .epwWords .epwValue { display: inline-block; font-weight: bold; white-space: nowrap; }
+    .epwWords .epwLong { grid-column: 1 / -1; }
+    .epwWords .epwLong .epwValue { white-space: normal; }
+    .epwButtons.epwNamed { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+    .epwNamed .epwBtn > span { display: block; margin-top: 2px; font-size: 12px; line-height: 1.2; }
     .epwWarn { color: #ffb04d; }
     .epText-dark .epwWarn, body:not([data-theme*="Dark"]) .epText-theme .epwWarn { color: #a34a00; }
     .epwOff, .epwButtons:empty, .epwInfos:empty { display: none !important; }
+    .epwBody { --ep-km: #94ca02; --ep-rate: #b9a2ff; }
+    .epText-dark .epwBody, body:not([data-theme*="Dark"]) .epText-theme .epwBody { --ep-km: #5f8a00; --ep-rate: #7a5cd6; }
+    .epwPeriods { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 8px; }
+    .epwPeriods .epwBtn { padding: 4px 10px; font-size: 13px; }
+    .epwFigures { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 6px 12px; }
+    .epwFigures b { display: block; font-size: 20px; line-height: 1.3; white-space: nowrap; }
+    .epwCharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px 22px; margin-top: 10px; }
+    .epwChartHead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; font-size: 13px; }
+    .epwChartHead > span > span { margin-right: 10px; white-space: nowrap; }
+    .epwCols { display: flex; align-items: flex-end; gap: 2px; height: 104px; margin-top: 4px; }
+    .epwCols > div { flex: 1 1 0; min-width: 0; font-size: 11px; line-height: 15px; text-align: center; }
+    .epwCols > div > span { display: flex; justify-content: center; white-space: nowrap; }
+    .epwCols > div > div { max-width: 26px; margin: 0 auto 2px; }
+    .epwCols > div > div:first-of-type { border-radius: 3px 3px 0 0; }
+    .epwCols > div > span:last-child { border-top: 1px solid rgba(150, 150, 150, .6); }
+    .epwKm { background: var(--ep-km); }
+    .epwGuess { background: var(--ep-km); opacity: .5; }
+    .epwRate { background: var(--ep-rate); }
     .epSized .epwGauge, .epFixed .epwGauge { max-width: none; }
     .epSized .epwBody > .epwCar { max-height: none; }
     .epWidget.epFixed { overflow: hidden; }
-    .epFixed .epwBody { box-sizing: border-box; height: 100%; overflow-y: auto; }
+    .epFixed .epwBody { box-sizing: border-box; height: 100%; overflow-x: hidden; overflow-y: auto; }
     .epFixed .epwFit { display: flex; flex-direction: column; overflow: hidden; }
     .epFixed .epwFit > * { flex: none; }
     .epFixed .epwFit > .epwGauge, .epFixed .epwFit > .epwCar { flex: 1 1 0; min-height: 0; max-height: none; }
@@ -74,6 +101,7 @@
       var data = #ep_data#
       var infos = data.infos
       var actions = data.actions
+      var words = data.hidden ? shown('names') : true // mots à côté des symboles du widget complet
       var named = null // nom d'information déplié d'un appui
       var body = tile.querySelector('.epwBody')
       var bar = '<div class="epwBar" data-part="bar"><div class="epwFill"></div><div class="epwMark"></div></div>'
@@ -94,9 +122,10 @@
         strip: '<div class="epwRow epwStrip">' + car + '<b data-ep="level" data-part="level"></b><span data-ep="range" data-part="range"></span><i class="fas fa-bolt" data-ep="bolt" data-part="bolt"></i><i data-ep="lockIcon" data-part="lock"></i></div>',
         full: '<div class="epwHead">' + car + '<div><div class="epwBig" data-ep="level" data-part="level"></div><div data-ep="range" data-part="range"></div><div class="epwSmall" data-part="state"><i class="fas fa-bolt" data-ep="bolt"></i> <span data-ep="state"></span></div></div></div>'
           + bar + '<div class="epwButtons"></div>'
-          + '<label class="epwLimit" data-ep="limit" title="{{Limite de charge}}"><i class="fas fa-battery-three-quarters"></i><input type="range" min="50" max="100" step="5" aria-label="{{Limite de charge}}"><span data-ep="limitText"></span></label>'
-          + '<div class="epwLimit" data-ep="timer" title="{{Heure de charge différée}}"><i class="fas fa-clock"></i><input type="time" aria-label="{{Heure de charge différée}}"><button type="button" class="epwBtn" title="{{Envoyer cette heure au véhicule}}" aria-label="{{Envoyer cette heure au véhicule}}"><i class="fas fa-check"></i></button></div>'
-          + '<label class="epwStop" data-part="offpeak"><input type="checkbox"><span></span></label><div class="epwInfos"></div><div class="epwSmall epwChips epwFoot"></div>'
+          + '<label class="epwLimit" data-ep="limit" title="{{Limite de charge}}"><i class="fas fa-battery-three-quarters"></i><span data-ep="limitName">{{Limite de charge}}</span><input type="range" min="50" max="100" step="5" aria-label="{{Limite de charge}}"><span data-ep="limitText"></span></label>'
+          + '<div class="epwLimit" data-ep="timer" title="{{Heure de charge différée}}"><i class="fas fa-clock"></i><span data-ep="timerName">{{Heure de charge}}</span><input type="time" aria-label="{{Heure de charge différée}}"><button type="button" class="epwBtn" title="{{Envoyer cette heure au véhicule}}" aria-label="{{Envoyer cette heure au véhicule}}"><i class="fas fa-check"></i></button></div>'
+          + '<label class="epwStop" data-part="offpeak"><input type="checkbox"><span></span></label><div class="epwInfos"></div><div class="epwSmall epwChips epwFoot"></div>',
+        report: '<b data-part="title"><i class="fas fa-chart-bar"></i> {{Bilans}}</b><div class="epwPeriods" data-part="period"></div><div class="epwFigures"></div><div class="epwSmall" data-ep="unpriced"></div><div class="epwCharts"></div>'
       }
 
       function shown(_part) {
@@ -152,12 +181,12 @@
       }
 
       /**
-       * Un symbole et sa valeur. Le nom se lit au survol, ou d'un appui sur un écran tactile.
+       * Un symbole, son nom et sa valeur. Si les mots sont décochés, le nom se lit au survol, ou d'un appui sur un écran tactile.
        * _state : 'no' barre le symbole, 'warn' signale une anomalie.
        */
       function chip(_parent, _icon, _name, _value, _state) {
         var element = _parent.appendChild(document.createElement('span'))
-        element.className = 'epwChip' + (_state == 'no' ? ' epwNo' : _state == 'warn' ? ' epwWarn' : '')
+        element.className = 'epwChip' + (String(_value).length > 24 ? ' epwLong' : '') + (_state == 'no' ? ' epwNo' : _state == 'warn' ? ' epwWarn' : '')
         element.title = _name
         var symbol = element.appendChild(document.createElement('i'))
         symbol.className = 'fas ' + _icon
@@ -165,9 +194,12 @@
         symbol.setAttribute('aria-label', _name)
         var name = element.appendChild(document.createElement('span'))
         name.className = 'epwName'
-        name.hidden = named !== _name
+        name.hidden = !words && named !== _name
         name.textContent = _name
-        element.appendChild(document.createElement('span')).textContent = _value
+        var text = element.appendChild(document.createElement('span'))
+        text.className = 'epwValue'
+        text.textContent = _value
+        if (words) return
         element.onclick = function() {
           named = named === _name ? null : _name
           body.querySelectorAll('.epwName').forEach(function(_other) { _other.hidden = _other.textContent !== named })
@@ -179,7 +211,7 @@
         var lines = _lines.filter(function(_line) { return _line[3] !== null && shown(_line[0]) })
         if (lines.length == 0) return
         var block = body.querySelector('.epwInfos').appendChild(document.createElement('div'))
-        block.className = 'epwChips'
+        block.className = words ? 'epwChips epwWords' : 'epwChips'
         lines.forEach(function(_line) { chip(block, _line[1], _line[2], _line[3], _line[4]) })
       }
 
@@ -188,13 +220,14 @@
         return [_part, _icon, on(_name) ? _yes : _no, has(_name) ? '' : null, on(_name) ? '' : 'no']
       }
 
-      function command(_name, _icon, _label, _on) {
+      function command(_name, _icon, _label, _on, _word) {
         if (!actions[_name]) return
         var element = body.querySelector('.epwButtons').appendChild(document.createElement('button'))
         element.type = 'button'
         element.className = 'epwBtn' + (_on ? ' epwOn' : '')
         element.dataset.action = _name
         element.appendChild(document.createElement('i')).className = 'fas ' + _icon
+        if (words) element.appendChild(document.createElement('span')).textContent = _word
         element.title = _label
         element.setAttribute('aria-label', _label)
         element.onclick = function() { jeedom.cmd.execute({ id: actions[_name] }) }
@@ -203,16 +236,16 @@
       function displayFull() {
         var focused = document.activeElement && body.contains(document.activeElement) ? document.activeElement.dataset.action : null
         body.querySelector('.epwButtons').textContent = ''
-        if (on('charging')) command('charge_stop', 'fa-bolt', '{{Arrêter la charge}}', true)
-        else command('charge_start', 'fa-bolt', '{{Démarrer la charge}}', false)
-        if (on('precond')) command('precond_stop', 'fa-fan', '{{Arrêter la climatisation}}', true)
-        else command('precond_start', 'fa-fan', '{{Démarrer la climatisation}}', false)
-        command('lock', 'fa-lock', '{{Verrouiller}}', false)
-        command('unlock', 'fa-lock-open', '{{Déverrouiller}}', false)
-        command('lights', 'fa-lightbulb', '{{Allumer les feux}}', false)
-        command('horn', 'fa-bullhorn', '{{Klaxonner}}', false)
-        command('wakeup', 'fa-bell', '{{Réveiller le véhicule}}', false)
-        command('refresh', 'fa-sync', '{{Actualiser les données}}', false)
+        if (on('charging')) command('charge_stop', 'fa-bolt', '{{Arrêter la charge}}', true, '{{Arrêter la charge}}')
+        else command('charge_start', 'fa-bolt', '{{Démarrer la charge}}', false, '{{Charger}}')
+        if (on('precond')) command('precond_stop', 'fa-fan', '{{Arrêter la climatisation}}', true, '{{Arrêter la clim}}')
+        else command('precond_start', 'fa-fan', '{{Démarrer la climatisation}}', false, '{{Climatiser}}')
+        command('lock', 'fa-lock', '{{Verrouiller}}', false, '{{Verrouiller}}')
+        command('unlock', 'fa-lock-open', '{{Déverrouiller}}', false, '{{Déverrouiller}}')
+        command('lights', 'fa-lightbulb', '{{Allumer les feux}}', false, '{{Feux}}')
+        command('horn', 'fa-bullhorn', '{{Klaxonner}}', false, '{{Klaxon}}')
+        command('wakeup', 'fa-bell', '{{Réveiller le véhicule}}', false, '{{Réveiller}}')
+        command('refresh', 'fa-sync', '{{Actualiser les données}}', false, '{{Actualiser}}')
         if (focused && body.querySelector('[data-action="' + focused + '"]')) body.querySelector('[data-action="' + focused + '"]').focus()
 
         var limit = Number(value('charge_limit')) || 100
@@ -240,7 +273,8 @@
         var known = function(_text) { return _text === '' ? null : _text }
         var join = function(_values) { return known(_values.filter(Boolean).join(' · ')) }
         var now = new Date()
-        var month = now.toLocaleDateString('fr-FR', { month: 'short' }) + ' : '
+        // Avec les mots, le nom dit déjà de quoi il s'agit
+        var month = words ? '' : now.toLocaleDateString('fr-FR', { month: 'short' }) + ' : '
         // Déjà écrit en haut du widget, ou dans la case de l'heure : pas répété
         var above = shown('state')
         section([
@@ -253,11 +287,11 @@
           ['last_charge', 'fa-history', '{{Dernière recharge}}', join([measure('last_charge_energy', 'kWh', 1), has('last_charge_cost') ? euros(Number(value('last_charge_cost'))) : ''])]
         ])
         section([
-          ['battery_energy', 'fa-battery-half', '{{Énergie dans la batterie}}', known(measure('battery_energy', 'kWh', 1))],
-          ['battery_soh', 'fa-heartbeat', '{{Santé de la batterie}}', known(measure('battery_soh', '%'))],
-          ['battery_12v', 'fa-car-battery', '{{Batterie 12 V}}', has('battery_12v') ? '12 V : ' + measure('battery_12v', '%') : null],
+          ['battery_energy', 'fa-battery-half', '{{Énergie batterie}}', known(measure('battery_energy', 'kWh', 1))],
+          ['battery_soh', 'fa-heartbeat', '{{Santé batterie}}', known(measure('battery_soh', '%'))],
+          ['battery_12v', 'fa-car-battery', '{{Batterie 12 V}}', has('battery_12v') ? (words ? '' : '12 V : ') + measure('battery_12v', '%') : null],
           flag('precond', 'precond', 'fa-fan', '{{Climatisation en marche}}', '{{Climatisation arrêtée}}'),
-          ['outside', 'fa-thermometer-half', '{{Température extérieure}}', known(measure('outside_temp', '°C', 1))]
+          ['outside', 'fa-thermometer-half', '{{Extérieur}}', known(measure('outside_temp', '°C', 1))]
         ])
         section([
           ['lock', on('locked') ? 'fa-lock' : 'fa-lock-open', on('locked') ? '{{Véhicule verrouillé}}' : '{{Véhicule déverrouillé}}', has('locked') ? '' : null],
@@ -268,22 +302,22 @@
           ['speed', 'fa-tachometer-alt', '{{Vitesse}}', on('moving') ? known(measure('speed', 'km/h')) : null]
         ])
         section([
-          ['mileage', 'fa-road', '{{Compteur kilométrique}}', known(measure('mileage', 'km'))],
+          ['mileage', 'fa-road', '{{Compteur}}', known(measure('mileage', 'km'))],
           ['month_distance', 'fa-calendar-alt', '{{Distance du mois}}', has('month_distance') ? month + measure('month_distance', 'km') : null],
           ['trip', 'fa-route', '{{Dernier trajet}}', join([measure('trip_distance', 'km', 1), has('trip_duration') ? minutes(value('trip_duration')) : ''])],
-          ['consumption', 'fa-leaf', '{{Consommation du dernier trajet}}', known(measure('trip_consumption', 'kWh/100', 1))]
+          ['consumption', 'fa-leaf', '{{Consommation}}', known(measure('trip_consumption', 'kWh/100', 1))]
         ])
         section([
-          ['month_cost', 'fa-coins', '{{Coût des recharges du mois}}', has('month_cost') ? month + euros(Number(value('month_cost'))) : null],
-          ['month_home', 'fa-home', '{{Part de la maison ce mois}}', join([has('month_home_cost') ? euros(Number(value('month_home_cost'))) : '', measure('month_home_energy', 'kWh', 1)])]
+          ['month_cost', 'fa-coins', '{{Coût ce mois}}', has('month_cost') ? month + euros(Number(value('month_cost'))) : null],
+          ['month_home', 'fa-home', '{{Maison ce mois}}', join([has('month_home_cost') ? euros(Number(value('month_home_cost'))) : '', measure('month_home_energy', 'kWh', 1)])]
         ])
         section([
-          ['year_cost', 'fa-coins', '{{Coût des recharges de l\'année}}', has('year_cost') ? now.getFullYear() + ' : ' + euros(Number(value('year_cost'))) : null],
-          ['year_home', 'fa-home', '{{Part de la maison cette année}}', has('year_home_cost') ? euros(Number(value('year_home_cost'))) : null]
+          ['year_cost', 'fa-coins', '{{Coût cette année}}', has('year_cost') ? (words ? '' : now.getFullYear() + ' : ') + euros(Number(value('year_cost'))) : null],
+          ['year_home', 'fa-home', '{{Maison cette année}}', has('year_home_cost') ? euros(Number(value('year_home_cost'))) : null]
         ])
         section([
           ['alerts', 'fa-exclamation-triangle', alerts ? '{{Alertes}}' : '{{Aucune alerte}}', has('alerts') ? (alerts ? value('alerts_list') || value('alerts') : '') : null, alerts ? 'warn' : 'no'],
-          ['maintenance', 'fa-wrench', '{{Prochain entretien}}', join([measure('maintenance_km', 'km'), measure('maintenance_days', '{{jours}}')])],
+          ['maintenance', 'fa-wrench', '{{Entretien dans}}', join([measure('maintenance_km', 'km'), measure('maintenance_days', '{{jours}}')])],
           ['inspection', 'fa-clipboard-check', '{{Contrôle technique}}', known(value('inspection_date')), has('inspection_days') && Number(value('inspection_days')) <= 30 ? 'warn' : '']
         ])
         var foot = body.querySelector('.epwFoot')
@@ -361,7 +395,145 @@
         if (data.type == 'full') displayFull()
       }
 
+      /** Une somme sur plusieurs mois */
+      function sum(_months, _key) {
+        return _months.reduce(function(_total, _month) { return _total + _month[_key] }, 0)
+      }
+
+      /** Mêmes calculs que les bilans du panneau. Sous 100 km, un coût pour 100 km ne veut rien dire : une seule recharge le fausse. */
+      function rate(_months, _least) {
+        var distance = sum(_months, 'distance')
+        var cost = sum(_months, 'home') + sum(_months, 'away')
+        return distance > _least && cost > 0 ? cost / distance * 100 : null
+      }
+
+      function figures(_value, _digits) {
+        return _value.toLocaleString('fr-FR', { minimumFractionDigits: _digits, maximumFractionDigits: _digits })
+      }
+
+      function displayReport() {
+        var months = data.months
+        var year = months[months.length - 1].month.slice(0, 4)
+        var periods = {
+          month: ['{{Ce mois}}', months.slice(-1)],
+          previous: ['{{Mois dernier}}', months.slice(-2, -1)],
+          year: [year, months.filter(function(_month) { return _month.month.slice(0, 4) == year })],
+          last: ['{{12 mois}}', months]
+        }
+        // Sans les boutons, les chiffres portent sur la même durée que les graphiques
+        var period = shown('period') && periods[data.period] ? data.period : 'last'
+        var box = body.querySelector('.epwPeriods')
+        box.textContent = ''
+        Object.keys(periods).forEach(function(_key) {
+          var choice = box.appendChild(document.createElement('button'))
+          choice.type = 'button'
+          choice.className = 'epwBtn' + (_key == period ? ' epwOn' : '')
+          choice.setAttribute('aria-pressed', _key == period)
+          choice.textContent = periods[_key][0]
+          choice.onclick = function() {
+            data.period = _key
+            try { localStorage.setItem('epeugeotPeriod#id#', _key) } catch (_error) {}
+            displayReport()
+            body.querySelector('.epwPeriods .epwOn').focus()
+          }
+        })
+
+        var chosen = periods[period][1]
+        var distance = sum(chosen, 'distance')
+        var per100 = rate(chosen, 0)
+        var measured = sum(chosen, 'measured')
+        var used = sum(chosen, 'used')
+        var guessed = sum(chosen, 'guess') > 0 ? '≈ ' : ''
+        var far = sum(chosen, 'guess_km') > Math.max(1, distance / 100) ? '≈ ' : ''
+        box = body.querySelector('.epwFigures')
+        box.textContent = ''
+        ;[
+          ['k_cost', '{{Coût des recharges}}', guessed + euros(sum(chosen, 'home') + sum(chosen, 'away'))],
+          ['k_rate', '{{Coût aux 100 km}}', per100 === null ? '–' : (guessed || far) + euros(per100)],
+          ['k_distance', '{{Distance}}', far + figures(distance, 0) + ' km'],
+          ['k_energy', '{{Énergie rechargée}}', (sum(chosen, 'guess_kwh') > 0 ? '≈ ' : '') + figures(sum(chosen, 'home_kwh') + sum(chosen, 'away_kwh'), 0) + ' kWh'],
+          ['k_used', '{{Conso. aux 100 km}}', measured > 0 && used > 0 ? figures(used / measured * 100, 1) + ' kWh' : '–']
+        ].forEach(function(_figure) {
+          if (!shown(_figure[0])) return
+          var figure = box.appendChild(document.createElement('div'))
+          figure.className = 'epwSmall'
+          figure.textContent = _figure[1]
+          figure.appendChild(document.createElement('b')).textContent = _figure[2]
+        })
+        var unpriced = sum(chosen, 'unpriced')
+        text('unpriced', unpriced > 0 && (shown('k_cost') || shown('k_rate')) ? '{{Coût incomplet, recharges sans prix :}} ' + unpriced : '')
+
+        var places = function(_suffix) { return [['home' + _suffix, '{{Maison}}', 'epwHome'], ['away' + _suffix, '{{Services}}', 'epwAway']] }
+        var values = months.map(function(_month) {
+          return Object.assign({}, _month, { known: Math.max(0, _month.distance - _month.guess_km), rate: rate([_month], 100) })
+        })
+        body.querySelector('.epwCharts').textContent = ''
+        ;[
+          ['g_cost', '{{Coût des recharges}}', '€', places('')],
+          ['g_distance', '{{Distance}}', 'km', [['known', '{{Trajets}}', 'epwKm'], ['guess_km', '{{Estimé}}', 'epwGuess']]],
+          ['g_rate', '{{Coût aux 100 km}}', '€', [['rate', '{{Coût aux 100 km}}', 'epwRate']]],
+          ['g_energy', '{{Énergie rechargée}}', 'kWh', places('_kwh')]
+        ].forEach(function(_chart) { if (shown(_chart[0])) chart(_chart[1], _chart[2], _chart[3], values) })
+      }
+
+      /** Un graphique par mois, en barres empilées, la valeur au-dessus. _series : [valeur, nom, couleur] */
+      function chart(_name, _unit, _series, _months) {
+        var box = body.querySelector('.epwCharts').appendChild(document.createElement('div'))
+        var head = box.appendChild(document.createElement('div'))
+        head.className = 'epwChartHead'
+        head.appendChild(document.createElement('b')).textContent = _name + ' (' + _unit + ')'
+        var series = _series.filter(function(_serie) { return Math.round(sum(_months, _serie[0])) > 0 })
+        var keys = head.appendChild(document.createElement('span'))
+        if (_series.length > 1) {
+          series.forEach(function(_serie) {
+            var key = keys.appendChild(document.createElement('span'))
+            key.appendChild(document.createElement('span')).className = 'epwKey ' + _serie[2]
+            key.appendChild(document.createTextNode(_serie[1]))
+          })
+        }
+        var totals = _months.map(function(_month) { return series.reduce(function(_total, _serie) { return _total + _month[_serie[0]] }, 0) })
+        var highest = Math.max.apply(null, totals.concat(1e-6))
+        var columns = box.appendChild(document.createElement('div'))
+        columns.className = 'epwCols'
+        _months.forEach(function(_month, _index) {
+          var date = new Date(_month.month + '-15T12:00:00')
+          var column = columns.appendChild(document.createElement('div'))
+          column.title = [date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })].concat(series.map(function(_serie) {
+            return _serie[1] + ' : ' + (_month[_serie[0]] === null ? '–' : figures(_month[_serie[0]], _unit == '€' ? 2 : 0) + ' ' + _unit)
+          })).join('\n')
+          var total = totals[_index]
+          column.appendChild(document.createElement('span')).textContent = total > 0
+            ? total.toLocaleString('fr-FR', { maximumFractionDigits: total < 20 && _unit == '€' ? 1 : 0, useGrouping: false }) : ''
+          series.slice().reverse().forEach(function(_serie) {
+            if (!(_month[_serie[0]] > 0)) return
+            var part = column.appendChild(document.createElement('div'))
+            part.className = _serie[2]
+            part.style.height = Math.max(1, _month[_serie[0]] / highest * 70) + 'px'
+          })
+          column.appendChild(document.createElement('span')).textContent = date.toLocaleDateString('fr-FR', { month: 'narrow' })
+        })
+      }
+
+      /** Un trajet ou une recharge vient d'être compté : les bilans sont relus, une seule fois pour plusieurs informations */
+      function reloadReport() {
+        clearTimeout(data.reload)
+        data.reload = setTimeout(function() {
+          if (!document.body.contains(tile)) return
+          $.ajax({
+            type: 'POST', url: 'plugins/epeugeot/core/ajax/panel.ajax.php', data: { action: 'report', id: data.vehicle }, dataType: 'json', global: false,
+            success: function(_answer) {
+              if (_answer.state != 'ok') return
+              data.months = _answer.result
+              displayReport()
+            }
+          })
+        }, 2000)
+      }
+
       function prepareFull() {
+        find('limitName').hidden = find('timerName').hidden = !words
+        body.querySelector('.epwButtons').classList.toggle('epwNamed', words)
+        body.querySelector('.epwFoot').classList.toggle('epwWords', words)
         var slider = find('limit').querySelector('input')
         slider.addEventListener('input', function() { text('limitText', this.value + ' %') })
         slider.addEventListener('change', function() { jeedom.cmd.execute({ id: actions.charge_limit_set, value: { slider: this.value } }) })
@@ -406,6 +578,10 @@
       var timer = null
       document.addEventListener('ep#uid#', function(_event) {
         infos[_event.detail.name].value = _event.detail.value
+        if (data.type == 'report') {
+          reloadReport()
+          return
+        }
         display()
         if (_event.detail.name == 'command_status') {
           // Résultat d'une commande : affiché un moment, pour savoir si elle est passée
@@ -420,6 +596,11 @@
           jeedom.cmd.execute({ id: actions[this.checked ? 'offpeak_stop_on' : 'offpeak_stop_off'] })
           setTimeout(display, 4000) // en cas de refus, la case revient à l'état réel
         })
+      }
+      if (data.type == 'report') {
+        try { data.period = localStorage.getItem('epeugeotPeriod#id#') } catch (_error) {}
+        displayReport()
+        return
       }
       if (data.type == 'full') prepareFull()
       display()

@@ -6,6 +6,8 @@
 - Les prix d'une ancienne période peuvent être saisis ou corrigés à part, par exemple pour des trajets importés.
 - Panneau : l'onglet **Bilans** est le premier et s'ouvre par défaut.
 - Correction : avec les kilomètres estimés, le total de la période **Tout** retombe sur le compteur de la voiture, affiché juste en dessous.
+- Nouveau widget **Bilans** pour les Designs : les chiffres et les graphiques du panneau (coûts, coût aux 100 km, distance, énergie).
+- Widget **Complet** : les mots sont de retour à côté des symboles. Une case à décocher garde les symboles seuls.
 
 ## 1.3.4
 

@@ -46,6 +46,10 @@ try {
     ));
   }
 
+  if (init('action') == 'report') {
+    ajax::success(epeugeotHistory::report($id));
+  }
+
   if (!isConnect('admin')) {
     throw new Exception(__('401 - Accès non autorisé', __FILE__));
   }

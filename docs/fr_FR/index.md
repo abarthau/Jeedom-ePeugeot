@@ -253,7 +253,7 @@ La limite de charge dépend des lectures : la charge peut dépasser le niveau ch
 ![Six des widgets en action](../images/widgets.gif)
 
 1. Dans la page du plugin, cliquez sur **Ajouter un widget**. Ses réglages s'ouvrent.
-2. Choisissez le **widget à afficher** : jauge batterie, charge, climatisation, coût du mois, silhouette, bandeau compact ou complet. L'aperçu se met à jour aussitôt.
+2. Choisissez le **widget à afficher** : jauge batterie, charge, climatisation, coût du mois, silhouette, bandeau compact, complet ou bilans. L'aperçu se met à jour aussitôt.
 3. Pour la silhouette, le bandeau et le widget complet, choisissez l'**image de la voiture** : les photos fournies par Peugeot, sous plusieurs angles, ou le dessin du plugin. Si une seule photo est proposée, cliquez une fois sur **Synchroniser** dans la page du plugin.
 4. Choisissez la couleur du texte selon le fond de votre Design.
 5. Si besoin, réglez la **taille** et décochez ce que vous ne voulez pas voir (voir ci-dessous), puis sauvegardez.
@@ -265,7 +265,16 @@ Le widget **Complet** réunit presque toutes les infos et commandes. Il n'affich
 
 ![Le widget complet](../images/widget-full.png)
 
-Les boutons et les infos y sont en symboles. Passez la souris dessus pour lire leur nom ; sur un écran tactile, appuyez sur une info. Un symbole **barré** veut dire non : prise non branchée, climatisation arrêtée, contact coupé, alarme inactive, aucune alerte. Une info en **orange** demande votre attention.
+Chaque symbole est accompagné de son nom. Pour un widget plus court, décochez **Mots à côté des symboles** : le nom s'affiche alors en passant la souris, ou en appuyant sur l'info sur un écran tactile. Un symbole **barré** veut dire non : prise non branchée, climatisation arrêtée, contact coupé, alarme inactive, aucune alerte. Une info en **orange** demande votre attention.
+
+Le widget **Bilans** reprend les chiffres du panneau : coût des recharges, coût aux 100 km, distance, énergie rechargée et consommation, avec quatre graphiques des 12 derniers mois.
+
+![Le widget Bilans](../images/widget-report.png)
+
+- Les boutons **Ce mois**, **Mois dernier**, l'année en cours et **12 mois** changent les chiffres, pas les graphiques. Votre choix est retenu sur chaque appareil.
+- Le signe **≈** indique qu'une partie est estimée.
+- Un mois de moins de 100 km n'a pas de barre dans **Coût aux 100 km** : une seule recharge fausserait le résultat.
+- Pour n'afficher qu'un graphique, décochez tout le reste dans les réglages.
 
 Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. 
 **Taille et contenu**

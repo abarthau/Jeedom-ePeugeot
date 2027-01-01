@@ -7,7 +7,7 @@ $count = count(epeugeot::vehicles());
 $commands = count(cmd::$all);
 $first = epeugeot::vehicles()[0];
 $types = array_keys(epeugeot::widgetTypes());
-for ($i = 0; $i < 8; $i++) {
+for ($i = 0; $i <= count($types); $i++) {
   epeugeot::addWidget();
 }
 $widgets = epeugeot::widgets($first->getId());
@@ -16,7 +16,7 @@ check('un modèle différent à chaque ajout', array_map(function ($_widget) {
 }, $widgets) == array_merge($types, array('gauge')));
 check('noms tous différents', count(array_unique(array_map(function ($_widget) {
   return $_widget->getName();
-}, $widgets))) == 8);
+}, $widgets))) == count($types) + 1);
 check('un widget n\'est pas un véhicule', count(epeugeot::vehicles()) == $count && count(epeugeot::daemonConfig()['vehicles']) == $count);
 foreach ($widgets as $widget) {
   $widget->createCommands();
@@ -69,6 +69,21 @@ foreach (epeugeot::widgetParts() as $type => $groups) {
     return !isset(epeugeot::PART_ACTIONS[$_part]) && strpos($template, 'data-part="' . $_part . '"') === false && strpos($template, "['" . $_part . "', ") === false && strpos($template, "flag('" . $_part . "', ") === false && strpos($template, "shown('" . $_part . "')") === false;
   }) == array());
 }
+$html = $custom('report', 'g_energy', '', '');
+preg_match('/var data = (.*)\n/', $html, $match);
+$report = json_decode($match[1], true);
+$months = epeugeotHistory::months($first->getId());
+check('widget Bilans : les 12 derniers mois du panneau, sans commande', count($report['months']) == 12 && $report['actions'] == array() && end($report['months'])['month'] == date('Y-m')
+  && array_sum(array_column($report['months'], 'distance')) == array_sum(array_column(array_slice($months, -12), 'distance')) && !isset($report['months'][0]['extra']));
+check('widget Bilans : ni niveau de batterie ni position', strpos($html, '"battery_level"') === false && strpos($html, '48.123456') === false);
+foreach (array('report' => '640px', 'full' => '420px', 'gauge' => '270px') as $type => $width) {
+  $widgets[0]->setConfiguration('widgetType', $type);
+  $widgets[0]->preSave();
+  check('largeur de départ du modèle ' . $type, $widgets[0]->getDisplay('width') == $width);
+}
+$widgets[0]->setDisplay('width', '333px');
+$widgets[0]->preSave();
+check('largeur choisie gardée', $widgets[0]->getDisplay('width') == '333px');
 $before = $widgets[0]->refreshed;
 $first->refreshWidget();
 check('le widget suit sa voiture', $widgets[0]->refreshed == $before + 1);

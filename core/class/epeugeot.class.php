@@ -278,6 +278,7 @@ class epeugeot extends eqLogic {
       'car' => __('Silhouette', __FILE__),
       'strip' => __('Bandeau compact', __FILE__),
       'full' => __('Complet', __FILE__),
+      'report' => __('Bilans', __FILE__),
     );
   }
 
@@ -302,7 +303,15 @@ class epeugeot extends eqLogic {
       'cost' => $one(array('title' => __('Titre', __FILE__), 'cost' => __('Coût total', __FILE__), 'split' => __('Barre maison / services', __FILE__), 'detail' => __('Détail maison et services', __FILE__))),
       'car' => $one(array('photo' => $photo, 'lock' => $lock, 'place' => __('Lieu', __FILE__), 'bar' => $bar, 'level' => $level, 'range' => $range)),
       'strip' => $one(array('photo' => $photo, 'level' => $level, 'range' => $range, 'bolt' => __('Éclair pendant la charge', __FILE__), 'lock' => $lock)),
+      'report' => array(
+        __('En haut', __FILE__) => array('title' => __('Titre', __FILE__), 'period' => __('Choix de la période', __FILE__)),
+        __('Chiffres', __FILE__) => array('k_cost' => __('Coût des recharges', __FILE__), 'k_rate' => __('Coût aux 100 km', __FILE__), 'k_distance' => __('Distance', __FILE__),
+          'k_energy' => __('Énergie rechargée', __FILE__), 'k_used' => __('Consommation', __FILE__)),
+        __('Graphiques', __FILE__) => array('g_cost' => __('Coût des recharges', __FILE__), 'g_distance' => __('Distance', __FILE__), 'g_rate' => __('Coût aux 100 km', __FILE__),
+          'g_energy' => __('Énergie rechargée', __FILE__)),
+      ),
       'full' => array(
+        __('Présentation', __FILE__) => array('names' => __('Mots à côté des symboles', __FILE__)),
         __('En haut', __FILE__) => array('photo' => $photo, 'level' => $level, 'range' => $range, 'state' => $state, 'bar' => $bar),
         __('Boutons', __FILE__) => array('b_charge' => __('Charge', __FILE__), 'b_precond' => __('Climatisation', __FILE__), 'b_lock' => __('Verrouiller', __FILE__), 'b_unlock' => __('Déverrouiller', __FILE__),
           'b_lights' => __('Feux', __FILE__), 'b_horn' => __('Klaxon', __FILE__), 'b_wakeup' => __('Réveiller', __FILE__), 'b_refresh' => __('Actualiser', __FILE__)),
@@ -319,6 +328,11 @@ class epeugeot extends eqLogic {
         __('En bas', __FILE__) => array('status' => __('Dernière commande', __FILE__), 'updated' => __('Date des données', __FILE__)),
       ),
     );
+  }
+
+  /** Largeur d'un widget à sa création */
+  private static function widgetWidth($_type) {
+    return $_type == 'full' ? '420px' : ($_type == 'report' ? '640px' : '270px');
   }
 
   /** Éléments décochés dans les réglages. Ce qui n'y figure pas est affiché, y compris les nouveautés d'une mise à jour. */
@@ -402,7 +416,7 @@ class epeugeot extends eqLogic {
     $widget->setObject_id($vehicle->getObject_id() ?: null);
     $widget->setIsEnable(1);
     $widget->setIsVisible(0); // fait pour les Designs : pas de doublon sur le Dashboard
-    $widget->setDisplay('width', $type == 'full' ? '420px' : '270px');
+    $widget->setDisplay('width', self::widgetWidth($type));
     $widget->setConfiguration('widgetType', $type);
     $widget->setConfiguration('widgetVehicle', $vehicle->getId());
     $widget->setConfiguration('widgetText', 'light');
@@ -449,7 +463,13 @@ class epeugeot extends eqLogic {
     if (is_object($vehicle) && $vehicle->getEqType_name() == __CLASS__ && !$vehicle->isWidget() && !$vehicle->isService() && $vehicle->hasRight('r')) {
       // Les autres modèles ne reçoivent ni les informations ni les commandes qu'ils n'affichent pas
       $full = $type == 'full';
-      $data = $vehicle->tileData($full ? array_merge(self::WIDGET_INFOS, self::FULL_INFOS) : self::WIDGET_INFOS, $full ? null : self::WIDGET_ACTIONS);
+      if ($type == 'report') {
+        $data = $vehicle->tileData(self::REPORT_INFOS, array());
+        $data['vehicle'] = $vehicle->getId();
+        $data['months'] = epeugeotHistory::report($vehicle->getId());
+      } else {
+        $data = $vehicle->tileData($full ? array_merge(self::WIDGET_INFOS, self::FULL_INFOS) : self::WIDGET_INFOS, $full ? null : self::WIDGET_ACTIONS);
+      }
       $pictures = $vehicle->pictures();
       $view = $this->getConfiguration('widgetView');
       // Sans photo, le widget affiche le dessin du plugin
@@ -750,9 +770,9 @@ class epeugeot extends eqLogic {
     if ((string) $this->getConfiguration('inspectionDate') > date('Y-m-d')) {
       throw new Exception(__('Dernier contrôle technique : indiquez la date du contrôle déjà passé, pas celle du prochain', __FILE__));
     }
-    // Le widget complet a besoin de place. Une largeur choisie par l'utilisateur est gardée
-    if ($this->isWidget() && $this->getConfiguration('widgetType') == 'full' && $this->getDisplay('width') == '270px') {
-      $this->setDisplay('width', '420px');
+    // Chaque modèle a sa largeur de départ. Une largeur choisie par l'utilisateur est gardée
+    if ($this->isWidget() && in_array($this->getDisplay('width'), array('270px', '420px', '640px'))) {
+      $this->setDisplay('width', self::widgetWidth($this->getConfiguration('widgetType')));
     }
   }
 
@@ -1403,6 +1423,8 @@ class epeugeot extends eqLogic {
     'last_charge_cost', 'doors_open', 'door_driver', 'door_passenger', 'door_rear_left', 'door_rear_right', 'door_trunk', 'door_rear_window', 'door_roof_window',
     'alarm', 'ignition', 'mileage', 'month_distance', 'speed', 'trip_distance', 'trip_duration', 'trip_consumption', 'month_home_energy', 'year_cost',
     'year_home_cost', 'alerts', 'alerts_list', 'maintenance_km', 'maintenance_days', 'inspection_date', 'inspection_days', 'updated_at', 'online');
+  /** Le widget Bilans relit ses chiffres quand une de ces informations change */
+  const REPORT_INFOS = array('month_distance', 'month_cost', 'month_home_cost', 'month_home_energy', 'year_cost');
   const WIDGET_ACTIONS = array('charge_start', 'charge_stop', 'offpeak_stop_on', 'offpeak_stop_off', 'precond_start', 'precond_stop');
 
   /** Commandes de chaque élément masquable d'un widget */
