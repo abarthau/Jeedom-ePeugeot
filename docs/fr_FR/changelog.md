@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Panneau : le bouton **Dashboard** devient **Accueil**. Il ouvre la page d'accueil de votre profil, ou le Dashboard sur la pièce du véhicule.
+
 ## 1.1.1
 
 - Nouvel équipement pour le compte de recharge EVC-net (Electro-Mob...) : recharge en cours, dernière recharge, bilans du mois, de l'année et du total, et commande **Relever les recharges**.

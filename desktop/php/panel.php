@@ -6,6 +6,22 @@ $eqLogics = array_values(array_filter(epeugeot::vehicles(), function ($_eqLogic)
   return $_eqLogic->hasRight('r');
 }));
 $isAdmin = isConnect('admin');
+
+// Page d'accueil choisie dans le profil, comme le logo de Jeedom. Ce panneau peut lui-même être cette page
+$home = explode('::', $_SESSION['user']->getOptions('homePage', 'core::dashboard'));
+if (count($home) != 2 || $home[0] == 'epeugeot') {
+  $home = array('core', 'dashboard');
+}
+$homeLink = 'index.php?v=d' . ($home[0] == 'core' ? '' : '&m=' . urlencode($home[0])) . '&p=' . urlencode($home[1]);
+if ($home == array('core', 'dashboard')) {
+  // Le Dashboard s'ouvre sur la pièce du véhicule, là où se trouve sa tuile
+  foreach ($eqLogics as $eqLogic) {
+    if ($eqLogic->getObject_id() != '') {
+      $homeLink .= '&object_id=' . intval($eqLogic->getObject_id());
+      break;
+    }
+  }
+}
 include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
 ?>
 <style>
@@ -49,7 +65,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
     <?php if ($isAdmin) { ?>
       <a class="btn btn-default btn-sm" href="index.php?v=d&m=epeugeot&p=epeugeot"><i class="fas fa-arrow-left"></i> {{Retour au plugin}}</a>
     <?php } ?>
-    <a class="btn btn-default btn-sm" href="index.php?v=d&p=dashboard"><i class="fas fa-home"></i> {{Dashboard}}</a>
+    <a class="btn btn-default btn-sm noOnePageLoad" href="<?php echo htmlspecialchars($homeLink, ENT_QUOTES); ?>"><i class="fas fa-home"></i> {{Accueil}}</a>
   <?php if (count($eqLogics) == 0) { ?>
   </div>
     <div class="epEmpty">{{Aucun véhicule actif.}}</div>
