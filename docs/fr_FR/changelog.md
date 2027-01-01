@@ -4,6 +4,7 @@
 
 - Infos et commandes regroupées par thème (batterie, charge, climatisation, portes...), avec une colonne **Thème** dans l'onglet Commandes. La mise à jour range une seule fois les commandes existantes ; l'ordre que vous choisissez ensuite est conservé.
 - Correction : l'historique des trajets n'était pas enregistré (« Data too long for column 'ext_id' »).
+- Panneau : boutons pour revenir au plugin ou au Dashboard.
 - Nouveau logo.
 
 ## 1.1.0

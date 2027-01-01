@@ -45,10 +45,15 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   @media (max-width: 1000px) { #ep_panel .epSplit { grid-template-columns: 1fr; } }
 </style>
 <div id="ep_panel" data-admin="<?php echo $isAdmin ? 1 : 0; ?>">
+  <div class="epFilters">
+    <?php if ($isAdmin) { ?>
+      <a class="btn btn-default btn-sm" href="index.php?v=d&m=epeugeot&p=epeugeot"><i class="fas fa-arrow-left"></i> {{Retour au plugin}}</a>
+    <?php } ?>
+    <a class="btn btn-default btn-sm" href="index.php?v=d&p=dashboard"><i class="fas fa-home"></i> {{Dashboard}}</a>
   <?php if (count($eqLogics) == 0) { ?>
+  </div>
     <div class="epEmpty">{{Aucun véhicule actif.}}</div>
   <?php } else { ?>
-    <div class="epFilters">
       <select class="form-control" id="ep_vehicle" aria-label="{{Véhicule}}" <?php echo count($eqLogics) == 1 ? 'style="display:none;"' : ''; ?>>
         <?php
         foreach ($eqLogics as $eqLogic) {
