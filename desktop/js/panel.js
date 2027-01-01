@@ -10,6 +10,7 @@
   var selected = null
   var request = 0
   var period = '30'
+  var view = 'last'
   var entryKeys = ['distance', 'rate', 'home_kwh', 'home', 'away_kwh', 'away']
   var style = getComputedStyle(panel)
   var colors = { trip: style.getPropertyValue('--ep-1').trim(), charge: style.getPropertyValue('--ep-2').trim() }
@@ -389,41 +390,98 @@
     return new Date(_month + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
   }
 
-  /** Colonnes par mois. Le total est au-dessus de chaque colonne ; le détail exact est au survol et dans le tableau. */
-  function chart(_id, _series, _digits, _unit) {
+  /**
+   * Colonnes, une par mois ou par année : _items = [{ name, axis, values }]. Le total est au-dessus de chaque colonne
+   * tant qu'il y a la place ; le détail exact est au survol et dans le tableau.
+   */
+  function chart(_id, _items, _series, _digits, _unit) {
     var plot = byId(_id)
     var axis = plot.nextElementSibling
     plot.textContent = axis.textContent = ''
-    var months = data.months.slice(-12)
-    var totals = months.map(function (month) {
-      return _series.reduce(function (total, serie) { return total + month[serie.key] }, 0)
+    var totals = _items.map(function (item) {
+      return _series.reduce(function (total, serie) { return total + (item.values[serie.key] || 0) }, 0)
     })
     var max = Math.max.apply(null, totals)
-    months.forEach(function (month, index) {
+    _items.forEach(function (item, index) {
       var column = plot.appendChild(element('div', null, 'epCol'))
-      var name = monthName(month.month)
-      column.title = [name].concat(_series.map(function (serie) { return serie.name + ' ' + number(month[serie.key], _digits) + ' ' + _unit })).join('\n')
-      // Arrondi, et sans espace des milliers : douze valeurs doivent tenir côte à côte
-      if (totals[index] > 0) column.appendChild(element('span', number(totals[index], _digits > 0 && totals[index] < 10 ? 1 : 0).replace(/\s/g, '') + ' ' + _unit))
-      _series.filter(function (serie) { return month[serie.key] > 0 }).reverse().forEach(function (serie, position) {
+      column.title = [item.name].concat(_series.map(function (serie) { return (serie.name + ' ' + number(item.values[serie.key], _digits) + ' ' + _unit).trim() })).join('\n')
+      // Arrondi, et sans espace des milliers : les valeurs doivent tenir côte à côte
+      if (totals[index] > 0 && _items.length <= 30) {
+        column.appendChild(element('span', number(totals[index], _digits > 0 && totals[index] < 10 ? 1 : 0).replace(/\s/g, '') + ' ' + _unit))
+      }
+      _series.filter(function (serie) { return item.values[serie.key] > 0 }).reverse().forEach(function (serie, position) {
         var bar = column.appendChild(element('div', null, 'epBarV' + (position == 0 ? ' epTop' : '')))
-        bar.style.height = Math.max(1, month[serie.key] / max * 80) + '%'
+        bar.style.height = Math.max(1, item.values[serie.key] / max * 80) + '%'
         bar.style.background = 'var(' + serie.color + ')'
       })
-      axis.appendChild(element('span', new Date(month.month + '-15').toLocaleDateString('fr-FR', { month: 'narrow' })))
+      axis.appendChild(element('span', item.axis))
+    })
+  }
+
+  function total(_months) {
+    var result = {}
+    _months.forEach(function (month) {
+      Object.keys(month).forEach(function (key) { if (typeof month[key] == 'number') result[key] = (result[key] || 0) + month[key] })
+    })
+    return result
+  }
+
+  function hasData(_month) {
+    return _month.distance > 0 || _month.paid > 0 || _month.home + _month.away > 0
+  }
+
+  /** Durées proposées : douze derniers mois, chaque année connue, puis tout l'historique par mois ou par année. */
+  function displayViews(_years) {
+    var views = [['last', '{{12 derniers mois}}']].concat(_years.slice().reverse().map(function (year) { return [year, year] }))
+    if (_years.length > 1) views.push(['all', '{{Tous les mois}}'], ['years', '{{Comparer les années}}'])
+    if (!views.some(function (item) { return item[0] == view })) view = 'last'
+    byId('balance').textContent = ''
+    views.forEach(function (item) {
+      var button = byId('balance').appendChild(element('button', item[1]))
+      button.type = 'button'
+      button.dataset.view = item[0]
+      button.setAttribute('aria-pressed', item[0] == view)
     })
   }
 
   function displayMonths() {
-    chart('distance', [{ key: 'distance', name: '', color: '--ep-1' }], 0, 'km')
-    chart('cost', [{ key: 'home', name: '{{Maison}}', color: '--ep-1' }, { key: 'away', name: '{{Services}}', color: '--ep-2' }], 2, '€')
-    var years = {}
-    data.months.forEach(function (month) {
-      var year = years[month.month.substring(0, 4)] = years[month.month.substring(0, 4)] || {}
-      Object.keys(month).forEach(function (key) { if (typeof month[key] == 'number') year[key] = (year[key] || 0) + month[key] })
+    var first = data.months.findIndex(hasData)
+    var known = first < 0 ? [] : data.months.slice(first)
+    var byYear = {}
+    known.forEach(function (month) {
+      var year = month.month.substring(0, 4)
+      byYear[year] = (byYear[year] || []).concat(month)
     })
-    balance('years', Object.keys(years).sort().map(function (year) { return [year, years[year]] }))
-    balance('months', data.months.map(function (month) { return [monthName(month.month), month] }))
+    var years = Object.keys(byYear).sort()
+    displayViews(years)
+    var months = view == 'last' ? data.months.slice(-12) : view == 'all' ? known : byYear[view] || []
+    var items
+    if (view == 'years') {
+      items = years.map(function (year) { return { name: year, axis: year, values: total(byYear[year]) } })
+    } else {
+      var shown = months
+      if (byYear[view]) {
+        // Année entière, pour comparer d'une année à l'autre : les mois sans données restent vides
+        shown = Array.from({ length: 12 }, function (_, index) {
+          var name = view + '-' + String(index + 1).padStart(2, '0')
+          return months.filter(function (month) { return month.month == name })[0] || { month: name }
+        })
+      }
+      items = shown.map(function (month, index) {
+        var start = new Date(month.month + '-15')
+        var axis = start.toLocaleDateString('fr-FR', { month: 'narrow' })
+        // Longue durée : l'année, au premier mois et à chaque changement d'année
+        if (shown.length > 13) axis = (index == 0 ? start.getMonth() < 9 : shown[index - 1].month.substring(0, 4) != month.month.substring(0, 4)) ? String(start.getFullYear()) : ''
+        return { name: monthName(month.month), axis: axis, values: month }
+      })
+    }
+    byId('charts').classList.toggle('epLong', items.length > 13)
+    chart('distance', items, [{ key: 'distance', name: '', color: '--ep-1' }], 0, 'km')
+    chart('cost', items, [{ key: 'home', name: '{{Maison}}', color: '--ep-1' }, { key: 'away', name: '{{Services}}', color: '--ep-2' }], 2, '€')
+    byId('months').closest('.epWide').hidden = view == 'years'
+    byId('years').closest('.epWide').hidden = view != 'years'
+    balance('years', years.map(function (year) { return [year, total(byYear[year])] }))
+    balance('months', months.map(function (month) { return [monthName(month.month), month] }))
     if (isAdmin) displayEntry()
   }
 
@@ -431,19 +489,20 @@
   function balance(_id, _rows) {
     var body = byId(_id)
     body.textContent = ''
-    _rows.reverse().forEach(function (item) {
+    var rows = _rows.filter(function (item) { return hasData(item[1]) }).reverse()
+    if (rows.length > 1) rows.push(['{{Total}}', total(rows.map(function (item) { return item[1] })), true])
+    rows.forEach(function (item) {
       var values = item[1]
-      var total = values.home + values.away
-      if (!values.distance && !values.paid && !total) return
+      var cost = values.home + values.away
       var manual = values.manual || {}
       var about = values.guess_kwh > 0 ? '≈ ' : ''
       var aboutCost = manual.home === undefined ? about : ''
-      var row = body.appendChild(element('tr'))
+      var row = body.appendChild(element('tr', null, item[2] ? 'epTotal' : ''))
       row.appendChild(element('td', item[0]))
       ;[
         number(values.distance, 0), values.measured > 0 && values.used > 0 ? number(values.used / values.measured * 100, 1) : '–',
         about + number(values.home_kwh, 1), aboutCost + number(values.home, 2), number(values.away_kwh, 1), number(values.away, 2),
-        aboutCost + number(total, 2) + (values.unpriced ? ' *' : ''), values.distance > 0 ? number(total / values.distance * 100, 2) : '–'
+        aboutCost + number(cost, 2) + (values.unpriced ? ' *' : ''), values.distance > 0 ? number(cost / values.distance * 100, 2) : '–'
       ].forEach(function (text, index) {
         var cell = row.appendChild(element('td', text, 'epNum'))
         if (manual[entryKeys[index]] === undefined) return
@@ -452,7 +511,7 @@
       })
       if (isAdmin && _id == 'months') {
         var last = row.appendChild(element('td'))
-        if (values.month < currentMonth()) {
+        if (!item[2] && values.month < currentMonth()) {
           var change = last.appendChild(element('a', null, 'btn btn-xs btn-default'))
           change.title = '{{Modifier ce mois}}'
           change.appendChild(element('i', null, 'fas fa-pencil-alt'))
@@ -466,7 +525,7 @@
       }
       if (values.unpriced) row.title = '* ' + values.unpriced + ' {{recharge(s) sans prix}}'
     })
-    if (body.children.length == 0) empty(body, 10, '{{Les bilans apparaîtront avec les premiers trajets.}}')
+    if (body.children.length == 0) empty(body, 10, '{{Aucune donnée sur cette durée.}}')
   }
 
   /* ------------------------------ Saisie d'un mois ----------------------------- */
@@ -565,9 +624,11 @@
   })
   byId('balance').addEventListener('click', function (event) {
     var button = event.target.closest('button')
-    if (!button) return
-    press(byId('balance'), button)
-    ;['months', 'years'].forEach(function (name) { byId(name).closest('.epWide').hidden = name != button.dataset.table })
+    if (!button || !data) return
+    view = button.dataset.view
+    try { localStorage.setItem('epeugeotBalance', view) } catch (e) { /* stockage refusé par le navigateur */ }
+    displayMonths()
+    byId('balance').querySelector('[aria-pressed=true]').focus()
   })
   byId('all').addEventListener('click', function () { select(null, true) })
   tabs.forEach(function (name) { byId('tab' + name).addEventListener('click', function () { openTab(name) }) })
@@ -608,5 +669,6 @@
     if (tabs.indexOf(sessionStorage.getItem('epeugeotTab')) > 0) openTab(sessionStorage.getItem('epeugeotTab'))
   } catch (e) { /* stockage refusé par le navigateur */ }
   restorePeriod()
+  try { view = localStorage.getItem('epeugeotBalance') || view } catch (e) { /* stockage refusé par le navigateur */ }
   applyPeriod()
 })()

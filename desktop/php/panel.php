@@ -76,7 +76,12 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epBarV { width: 60%; max-width: 24px; }
   #ep_panel .epBarV.epTop { border-radius: 4px 4px 0 0; }
   #ep_panel .epCol span { font-size: 11px; line-height: 13px; text-align: center; font-variant-numeric: tabular-nums; }
-  #ep_panel .epAxis { display: flex; font-size: 11px; opacity: .75; }
+  #ep_panel .epAxis { display: flex; min-height: 16px; font-size: 11px; opacity: .75; }
+  #ep_panel .epCharts.epLong { grid-template-columns: 1fr; }
+  #ep_panel .epLong .epAxis span { min-width: 0; white-space: nowrap; }
+  #ep_panel .epLong .epBarV { width: 76%; }
+  #ep_panel .epCharts { margin-bottom: 16px; }
+  #ep_panel .epTotal td { font-weight: bold; }
   #ep_panel .epAxis span { flex: 1; text-align: center; }
   #ep_panel .epKey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; }
   #ep_panel .epKind { opacity: .75; font-size: 11px; }
@@ -173,21 +178,18 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
     </div>
 
     <div role="tabpanel" id="ep_pageMonths" aria-labelledby="ep_tabMonths" hidden>
-      <p class="epHelp">{{Les bilans montrent tout l'historique : la période choisie en haut ne les change pas.}}</p>
-      <div class="epCharts">
-        <div class="epCard"><span>{{Distance par mois (km)}}</span>
+      <p class="epHelp">{{Choisissez ici la durée des graphiques et du tableau. La période en haut de la page ne les change pas.}}</p>
+      <div class="epPeriods" id="ep_balance" role="group" aria-label="{{Durée des bilans}}" style="margin-bottom:12px;"></div>
+      <div class="epCharts" id="ep_charts">
+        <div class="epCard"><span>{{Distance (km)}}</span>
           <div class="epPlot" id="ep_distance"></div>
           <div class="epAxis"></div>
         </div>
-        <div class="epCard"><span>{{Coût des recharges par mois (€)}}</span>
+        <div class="epCard"><span>{{Coût des recharges (€)}}</span>
           <span class="epKey" style="background:var(--ep-1);"></span>{{Maison}}<span class="epKey" style="background:var(--ep-2);"></span>{{Services}}
           <div class="epPlot" id="ep_cost"></div>
           <div class="epAxis"></div>
         </div>
-      </div>
-      <div class="epPeriods" id="ep_balance" role="group" aria-label="{{Bilan}}" style="margin:16px 0 8px;">
-        <button type="button" data-table="months" aria-pressed="true">{{Par mois}}</button>
-        <button type="button" data-table="years" aria-pressed="false">{{Par année}}</button>
       </div>
       <?php foreach (array('months' => '{{Mois}}', 'years' => '{{Année}}') as $table => $title) { ?>
         <div class="epWide" <?php echo $table == 'years' ? 'hidden' : ''; ?>>

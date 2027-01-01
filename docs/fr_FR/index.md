@@ -60,7 +60,7 @@ Les cinq cases résument la période :
 | Coût des recharges | Prix de ces kWh, à la maison et dans les services. |
 | Coût pour 100 km | Coût des recharges divisé par la distance. Sur une période courte, il varie beaucoup : une recharge peut servir à des trajets d'une autre période. |
 
-Trois onglets donnent ensuite le détail : **Trajets** (carte et liste ; cliquez sur un trajet pour ne voir que lui), **Recharges** (lieu, énergie et coût, à corriger si besoin) et **Bilans** (graphiques et tableaux par mois ou par année, sur tout l'historique).
+Trois onglets donnent ensuite le détail : **Trajets** (carte et liste ; cliquez sur un trajet pour ne voir que lui), **Recharges** (lieu, énergie et coût, à corriger si besoin) et **Bilans** (graphiques et tableau, sur la durée de votre choix).
 
 - **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.
 - **Tracé** : il relie le départ, l'arrivée et les positions relevées entre les deux par des lignes droites. Il ne suit donc pas exactement les routes.
@@ -97,7 +97,13 @@ Le plugin calcule un total par mois, signalé par « ≈ » : énergie consommé
 
 ### Graphiques
 
-Chaque barre indique sa valeur : les kilomètres du mois, et le coût des recharges à la maison et à l'extérieur.
+Dans l'onglet **Bilans**, les boutons au-dessus des graphiques règlent leur durée et celle du tableau :
+
+- **12 derniers mois**, ou une **année** précise, de janvier à décembre ;
+- **Tous les mois**, depuis les premières données ;
+- **Comparer les années**, avec une barre par année.
+
+Les deux derniers apparaissent quand il y a des données sur au moins deux années. Votre choix est retenu dans ce navigateur. Chaque barre indique sa valeur ; au-delà de 30 barres, passez la souris dessus pour la lire.
 
 ![Distance et coût par mois](../images/charts.png)
 
