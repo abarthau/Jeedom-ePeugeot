@@ -262,6 +262,36 @@ $eqLogics = eqLogic::byType($plugin->getId());
 									</div>
 								</div>
 								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Taille (pixels)}}
+										<sup><i class="fas fa-question-circle tooltips" title="{{Une taille saisie ici s'applique partout, et la souris ne la change plus dans le Design. Case vide : taille automatique, modifiable dans le Design.}}"></i></sup>
+									</label>
+									<div class="col-sm-6">
+										<input type="number" min="40" max="3000" class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetWidth" placeholder="{{Largeur}}" aria-label="{{Largeur}}" style="width:110px;display:inline-block;"> ×
+										<input type="number" min="40" max="3000" class="eqLogicAttr form-control epPreview" data-l1key="configuration" data-l2key="widgetHeight" placeholder="{{Hauteur}}" aria-label="{{Hauteur}}" style="width:110px;display:inline-block;">
+									</div>
+								</div>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{À afficher}}</label>
+									<div class="col-sm-8">
+										<input type="text" class="eqLogicAttr epPreview" data-l1key="configuration" data-l2key="widgetHide" style="display:none;">
+										<?php
+										foreach (epeugeot::widgetParts() as $type => $groups) {
+											echo '<div class="epParts" data-type="' . $type . '" style="display:none;">';
+											foreach ($groups as $group => $parts) {
+												echo '<div style="margin-bottom:4px;">' . ($group == '' ? '' : '<b style="display:block;">' . $group . '</b>');
+												foreach ($parts as $part => $name) {
+													echo '<label class="checkbox-inline" style="margin:0 12px 0 0;"><input type="checkbox" value="' . $part . '" checked> ' . $name . '</label> ';
+												}
+												echo '</div>';
+											}
+											echo '</div>';
+										}
+										?>
+										<a class="btn btn-default btn-xs epPartsAll" data-all="1">{{Tout cocher}}</a> <a class="btn btn-default btn-xs epPartsAll" data-all="0">{{Tout décocher}}</a>
+										<div class="help-block">{{Un élément coché n'apparaît que si votre véhicule donne l'information, et si la commande est aussi cochée « Afficher » dans l'onglet Commandes du véhicule.}}</div>
+									</div>
+								</div>
+								<div class="form-group">
 									<label class="col-sm-4 control-label">{{Aperçu}}</label>
 									<div class="col-sm-8">
 										<div id="div_epeugeotPreview" style="display:inline-block;max-width:100%;padding:16px;border-radius:8px;pointer-events:none;"></div>

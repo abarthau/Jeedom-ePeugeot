@@ -280,6 +280,59 @@ class epeugeot extends eqLogic {
     );
   }
 
+  /** Ce que chaque modèle peut afficher, par groupe : identifiant => nom de la case à cocher. */
+  public static function widgetParts() {
+    $level = __('Niveau de batterie', __FILE__);
+    $range = __('Autonomie', __FILE__);
+    $state = __('État', __FILE__);
+    $bar = __('Barre de batterie', __FILE__);
+    $photo = __('Image de la voiture', __FILE__);
+    $lock = __('Verrouillage', __FILE__);
+    $offpeak = __('Arrêt en fin d\'heures creuses', __FILE__);
+    $status = __('Résultat des commandes', __FILE__);
+    $one = function ($_parts) {
+      return array('' => $_parts);
+    };
+    return array(
+      'gauge' => $one(array('level' => $level, 'range' => $range, 'state' => $state)),
+      'charge' => $one(array('title' => __('Titre', __FILE__), 'b_charge' => __('Bouton de charge', __FILE__), 'bar' => $bar, 'level' => $level, 'state' => $state,
+        'end' => __('Fin de charge ou limite', __FILE__), 'offpeak' => $offpeak, 'status' => $status)),
+      'climate' => $one(array('title' => __('Titre', __FILE__), 'state' => $state, 'outside' => __('Température extérieure', __FILE__), 'b_precond' => __('Bouton de climatisation', __FILE__), 'status' => $status)),
+      'cost' => $one(array('title' => __('Titre', __FILE__), 'cost' => __('Coût total', __FILE__), 'split' => __('Barre maison / services', __FILE__), 'detail' => __('Détail maison et services', __FILE__))),
+      'car' => $one(array('photo' => $photo, 'lock' => $lock, 'place' => __('Lieu', __FILE__), 'bar' => $bar, 'level' => $level, 'range' => $range)),
+      'strip' => $one(array('photo' => $photo, 'level' => $level, 'range' => $range, 'bolt' => __('Éclair pendant la charge', __FILE__), 'lock' => $lock)),
+      'full' => array(
+        __('En haut', __FILE__) => array('photo' => $photo, 'level' => $level, 'range' => $range, 'state' => $state, 'bar' => $bar),
+        __('Boutons', __FILE__) => array('b_charge' => __('Charge', __FILE__), 'b_precond' => __('Climatisation', __FILE__), 'b_lock' => __('Verrouiller', __FILE__), 'b_unlock' => __('Déverrouiller', __FILE__),
+          'b_lights' => __('Feux', __FILE__), 'b_horn' => __('Klaxon', __FILE__), 'b_wakeup' => __('Réveiller', __FILE__), 'b_refresh' => __('Actualiser', __FILE__)),
+        __('Réglages', __FILE__) => array('limit' => __('Limite de charge', __FILE__), 'timer' => __('Heure de charge différée', __FILE__), 'offpeak' => $offpeak),
+        __('Charge', __FILE__) => array('plugged' => __('Prise', __FILE__), 'charging_status' => $state, 'charging_rate' => __('Vitesse', __FILE__), 'charging_remaining' => __('Temps restant', __FILE__),
+          'charge_plan' => __('Départ', __FILE__), 'charge_start_time' => __('Heure réglée', __FILE__), 'last_charge' => __('Dernière recharge', __FILE__)),
+        __('Batterie', __FILE__) => array('battery_energy' => __('Énergie', __FILE__), 'battery_soh' => __('Santé', __FILE__), 'battery_12v' => __('Batterie 12 V', __FILE__)),
+        __('Climatisation', __FILE__) => array('precond' => $state, 'outside' => __('Température extérieure', __FILE__)),
+        __('Portes', __FILE__) => array('lock' => $lock, 'doors' => __('Ouvertures', __FILE__), 'alarm' => __('Alarme', __FILE__)),
+        __('Conduite', __FILE__) => array('ignition' => __('Contact', __FILE__), 'speed' => __('Vitesse', __FILE__), 'place' => __('Lieu', __FILE__), 'mileage' => __('Compteur', __FILE__),
+          'month_distance' => __('Distance du mois', __FILE__), 'trip' => __('Dernier trajet', __FILE__), 'consumption' => __('Consommation', __FILE__)),
+        __('Coûts', __FILE__) => array('month_cost' => __('Ce mois', __FILE__), 'month_home' => __('Ce mois, maison', __FILE__), 'year_cost' => __('Cette année', __FILE__), 'year_home' => __('Cette année, maison', __FILE__)),
+        __('Entretien', __FILE__) => array('alerts' => __('Alertes', __FILE__), 'maintenance' => __('Prochain entretien', __FILE__)),
+        __('En bas', __FILE__) => array('status' => __('Dernière commande', __FILE__), 'updated' => __('Date des données', __FILE__)),
+      ),
+    );
+  }
+
+  /** Éléments décochés dans les réglages. Ce qui n'y figure pas est affiché, y compris les nouveautés d'une mise à jour. */
+  private function hiddenParts() {
+    return array_values(array_filter(explode(',', (string) $this->getConfiguration('widgetHide')), function ($_part) {
+      return preg_match('/^\w+$/D', $_part) === 1;
+    }));
+  }
+
+  /** Largeur ou hauteur choisie, en pixels, ou null. */
+  private function widgetSize($_key) {
+    $size = intval($this->getConfiguration($_key));
+    return $size > 0 ? max(40, min(3000, $size)) : null;
+  }
+
   /** Photos du véhicule fournies par Peugeot, une par angle de vue. */
   public function pictures() {
     $pictures = $this->getConfiguration('pictures');
@@ -337,7 +390,7 @@ class epeugeot extends eqLogic {
   }
 
   /** Aperçu d'un réglage de widget, sans l'enregistrer. */
-  public static function previewWidget($_id, $_type, $_vehicleId, $_text, $_view = '0') {
+  public static function previewWidget($_id, $_type, $_vehicleId, $_text, $_view = '0', $_hide = '', $_width = '', $_height = '') {
     $widget = eqLogic::byId($_id);
     if (!is_object($widget) || $widget->getEqType_name() != __CLASS__ || !$widget->isWidget()) {
       throw new Exception(__('Widget introuvable', __FILE__));
@@ -347,6 +400,9 @@ class epeugeot extends eqLogic {
     $widget->setConfiguration('widgetVehicle', $_vehicleId);
     $widget->setConfiguration('widgetText', $_text);
     $widget->setConfiguration('widgetView', $_view);
+    $widget->setConfiguration('widgetHide', $_hide);
+    $widget->setConfiguration('widgetWidth', $_width);
+    $widget->setConfiguration('widgetHeight', $_height);
     return $widget->toHtml('dplan');
   }
 
@@ -377,9 +433,21 @@ class epeugeot extends eqLogic {
       $data['picture'] = ($view === 'drawing' || count($pictures) == 0) ? '' : (isset($pictures[intval($view)]) ? $pictures[intval($view)] : $pictures[0]);
       $data['found'] = true;
       $data['type'] = isset(self::widgetTypes()[$type]) ? $type : 'gauge';
+      $data['hidden'] = $this->hiddenParts();
+      // Un bouton décoché n'est pas seulement caché : sa commande n'est pas envoyée à la page
+      foreach (self::PART_ACTIONS as $part => $names) {
+        if (in_array($part, $data['hidden'])) {
+          $data['actions'] = array_diff_key($data['actions'], array_flip($names));
+        }
+      }
     }
     $text = $this->getConfiguration('widgetText');
     $replace['#ep_text#'] = in_array($text, array('dark', 'theme')) ? $text : 'light';
+    // « !important » : un Design enregistre la taille de chaque équipement, et elle passerait sinon avant ce réglage
+    $width = $this->widgetSize('widgetWidth');
+    $height = $this->widgetSize('widgetHeight');
+    $replace['#ep_size#'] = ($width === null ? '' : 'width: ' . $width . 'px !important; ') . ($height === null ? '' : 'height: ' . $height . 'px !important;');
+    $replace['#ep_fit#'] = ($width === null ? '' : 'epSized ') . ($height === null ? '' : 'epFixed');
     return $this->renderTile($_version, $replace, $data, 'epeugeot_widget');
   }
 
@@ -1113,6 +1181,11 @@ class epeugeot extends eqLogic {
     'alarm', 'ignition', 'mileage', 'month_distance', 'speed', 'trip_distance', 'trip_duration', 'trip_consumption', 'month_home_energy', 'year_cost',
     'year_home_cost', 'alerts', 'alerts_list', 'maintenance_km', 'maintenance_days', 'updated_at', 'online');
   const WIDGET_ACTIONS = array('charge_start', 'charge_stop', 'offpeak_stop_on', 'offpeak_stop_off', 'precond_start', 'precond_stop');
+
+  /** Commandes de chaque élément masquable d'un widget */
+  const PART_ACTIONS = array('b_charge' => array('charge_start', 'charge_stop'), 'b_precond' => array('precond_start', 'precond_stop'), 'b_lock' => array('lock'),
+    'b_unlock' => array('unlock'), 'b_lights' => array('lights'), 'b_horn' => array('horn'), 'b_wakeup' => array('wakeup'), 'b_refresh' => array('refresh'),
+    'limit' => array('charge_limit_set'), 'timer' => array('charge_start_time_set'), 'offpeak' => array('offpeak_stop_on', 'offpeak_stop_off'));
 
   /** Valeurs et commandes du véhicule, pour la tuile et les widgets. */
   private function tileData($_infos = self::TILE_INFOS, $_actions = null) {

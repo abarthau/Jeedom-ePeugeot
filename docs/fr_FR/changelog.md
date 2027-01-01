@@ -3,6 +3,7 @@
 ## 1.3.2
 
 - Nouvelles infos **Charge programmée** (oui ou non) et **Départ de la charge** (en clair) : elles indiquent si la prise est branchée et si la charge partira toute seule à l'heure réglée dans le véhicule. Affichées aussi sur la tuile et les widgets.
+- Widgets : taille réglable (largeur et hauteur), et cases à cocher pour choisir ce qui s'affiche.
 
 ## 1.3.1
 

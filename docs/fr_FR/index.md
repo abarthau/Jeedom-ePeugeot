@@ -165,16 +165,23 @@ La limite de charge dépend des lectures : la charge peut dépasser le niveau ch
 1. Dans la page du plugin, cliquez sur **Ajouter un widget**. Ses réglages s'ouvrent.
 2. Choisissez le **widget à afficher** : jauge batterie, charge, climatisation, coût du mois, silhouette, bandeau compact ou complet. L'aperçu se met à jour aussitôt.
 3. Pour la silhouette, le bandeau et le widget complet, choisissez l'**image de la voiture** : les photos fournies par Peugeot, sous plusieurs angles, ou le dessin du plugin. Si une seule photo est proposée, cliquez une fois sur **Synchroniser** dans la page du plugin.
-4. Choisissez la couleur du texte selon le fond de votre Design, puis sauvegardez.
-5. Dans votre Design, passez en mode édition, puis clic droit > **Ajouter équipement**, et choisissez le widget. Il est dans le même objet que le véhicule.
+4. Choisissez la couleur du texte selon le fond de votre Design.
+5. Si besoin, réglez la **taille** et décochez ce que vous ne voulez pas voir (voir ci-dessous), puis sauvegardez.
+6. Dans votre Design, passez en mode édition, puis clic droit > **Ajouter équipement**, et choisissez le widget. Il est dans le même objet que le véhicule.
 
 ![Choix du widget](../images/widget-choice.gif)
 
-Le widget **Complet** réunit presque toutes les infos et commandes. Il n'affiche que ce que votre véhicule fournit, et jamais la position exacte. Pour en retirer un bouton, décochez **Afficher** sur la commande du véhicule ; pour ajouter le klaxon ou l'heure de charge différée, cochez-la.
+Le widget **Complet** réunit presque toutes les infos et commandes. Il n'affiche que ce que votre véhicule fournit, et jamais la position exacte. Pour ajouter le klaxon ou l'heure de charge différée, masqués au départ, cochez **Afficher** sur cette commande dans l'onglet **Commandes** du véhicule.
 
 ![Le widget complet](../images/widget-full.png)
 
-Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. Pour l'agrandir, réglez sa taille ou son zoom dans les paramètres d'affichage du Design.
+Ajoutez autant de widgets que vous voulez : un Design n'affiche qu'une fois un même équipement, chaque widget est donc un équipement à part. Il n'apparaît pas sur le Dashboard, sauf si vous cochez **Visible**. 
+**Taille et contenu**
+
+![Taille et contenu d'un widget](../images/widget-settings.png)
+
+- **Taille** : largeur et hauteur en pixels. La taille saisie s'applique partout, et la souris ne la change plus dans le Design. Laissez une case vide pour une taille automatique, modifiable dans le Design. La jauge et la voiture s'adaptent à la place disponible ; pour les autres modèles, une hauteur trop petite ajoute un défilement.
+- **À afficher** : décochez ce que vous ne voulez pas voir. Un bouton décoché est vraiment retiré de la page, utile pour **Déverrouiller** sur une tablette partagée.
 
 ### Savoir si la charge partira toute seule
 

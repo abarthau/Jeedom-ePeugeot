@@ -23,7 +23,7 @@ function printEqLogic(_eqLogic) {
   $('#div_epeugeotPreview').empty()
   epeugeotWidgetId = isWidget ? _eqLogic.id : null
   if (isWidget) {
-    epeugeotPreview(_eqLogic.configuration.widgetType, _eqLogic.configuration.widgetVehicle, _eqLogic.configuration.widgetText, _eqLogic.configuration.widgetView)
+    epeugeotPreview(_eqLogic.configuration)
   }
 }
 
@@ -32,10 +32,15 @@ var epeugeotWidgetId = null
 var epeugeotPreviewCall = 0
 
 /* Aperçu du widget avec les vraies valeurs du véhicule. Ses boutons sont sans effet. */
-function epeugeotPreview(_type, _vehicle, _text, _view) {
+function epeugeotPreview(_settings) {
+  var _type = _settings.widgetType
+  var _text = _settings.widgetText
+  var hidden = String(_settings.widgetHide || '').split(',')
+  $('.epParts').each(function () { $(this).toggle(this.dataset.type == _type) })
+  $('.epParts input').each(function () { this.checked = hidden.indexOf(this.value) < 0 })
   $('#div_epeugeotView').toggle(['car', 'strip', 'full'].indexOf(_type) >= 0)
   var call = ++epeugeotPreviewCall
-  epeugeotAjax({ action: 'previewWidget', id: epeugeotWidgetId, type: _type, vehicle: _vehicle, text: _text, view: _view }, function (_html) {
+  epeugeotAjax({ action: 'previewWidget', id: epeugeotWidgetId, type: _type, vehicle: _settings.widgetVehicle, text: _text, view: _settings.widgetView, hide: _settings.widgetHide, width: _settings.widgetWidth, height: _settings.widgetHeight }, function (_html) {
     if (call != epeugeotPreviewCall) return
     $('#div_epeugeotPreview').css('background', _text == 'dark' ? '#e8ebf0' : _text == 'theme' ? 'transparent' : '#0b1f3f').html(_html)
   })
@@ -43,8 +48,27 @@ function epeugeotPreview(_type, _vehicle, _text, _view) {
 
 $('.epPreview').on('change', function () {
   if (epeugeotWidgetId === null) return
-  var value = function (_key) { return $('.epPreview[data-l2key=' + _key + ']').val() }
-  epeugeotPreview(value('widgetType'), value('widgetVehicle'), value('widgetText'), value('widgetView'))
+  var settings = {}
+  $('.epPreview').each(function () { settings[this.dataset.l2key] = $(this).val() })
+  epeugeotPreview(settings)
+})
+
+/* Cases à cocher du modèle affiché. Les choix faits pour un autre modèle sont gardés. */
+function epeugeotSaveParts() {
+  var field = $('.epPreview[data-l2key=widgetHide]')
+  var boxes = $('.epParts[data-type="' + $('.epPreview[data-l2key=widgetType]').val() + '"] input').toArray()
+  var names = boxes.map(function (_box) { return _box.value })
+  var hidden = String(field.val()).split(',').filter(function (_part) { return _part != '' && names.indexOf(_part) < 0 })
+  boxes.forEach(function (_box) { if (!_box.checked) hidden.push(_box.value) })
+  field.val(hidden.join(',')).trigger('change')
+}
+
+$('.epParts input').on('change', epeugeotSaveParts)
+
+$('.epPartsAll').on('click', function () {
+  var all = this.dataset.all == '1'
+  $('.epParts[data-type="' + $('.epPreview[data-l2key=widgetType]').val() + '"] input').each(function () { this.checked = all })
+  epeugeotSaveParts()
 })
 
 function epeugeotAjax(_data, _success) {

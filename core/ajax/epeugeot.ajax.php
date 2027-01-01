@@ -66,7 +66,7 @@ try {
       ajax::success(epeugeot::addWidget());
       break;
     case 'previewWidget':
-      ajax::success(epeugeot::previewWidget(init('id'), init('type'), init('vehicle'), init('text'), init('view')));
+      ajax::success(epeugeot::previewWidget(init('id'), init('type'), init('vehicle'), init('text'), init('view'), init('hide'), init('width'), init('height')));
       break;
     case 'sync':
       $result = epeugeot::request(array('action' => 'vehicles'), 180);
