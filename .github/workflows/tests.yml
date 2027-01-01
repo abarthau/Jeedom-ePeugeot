@@ -1,0 +1,24 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - {python: '3.9', php: '7.4'}   # Debian 11
+          - {python: '3.11', php: '8.2'}  # Debian 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+      - run: pip install -r resources/requirements.txt
+      - run: find . -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php tests/run.php
+      - run: python -m unittest discover tests

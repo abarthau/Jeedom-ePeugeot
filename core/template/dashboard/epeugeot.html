@@ -1,0 +1,189 @@
+<div class="eqLogic eqLogic-widget text-center allowResize #class# #category#" data-eqType="#eqType#" data-eqLogic_id="#id#" data-eqLogic_uid="#uid#" data-version="#version#" data-translate-category="#translate_category#" data-category="#category#" data-tags="#tags#" style="width: #width#;height: #height#;#style#">
+  <div class="widget-name">
+    <span title="#alert_name#"><i class="#alert_icon#"></i></span>
+    <span class="cmd refresh pull-right cursor" data-cmd_id="#refresh_id#"><i class="fas fa-sync"></i></span>
+    <span class="reportModeVisible">#name_display# <span class="object_name">#object_name#</span></span>
+    <a href="#eqLink#" class="reportModeHidden">#name_display# <span class="object_name">#object_name#</span></a>
+  </div>
+  <div class="epTile">
+    <div class="epMain"><span class="epLevel"></span><span class="epRange"></span></div>
+    <div class="epBar"><div class="epFill"></div><div class="epMark"></div></div>
+    <div class="epState"></div>
+    <div class="epChips"></div>
+    <div class="epButtons"></div>
+    <label class="epLimit"><span></span><input type="range" min="50" max="100" step="5" aria-label="{{Limite de charge}}"></label>
+    <div class="epFoot"></div>
+  </div>
+  #divGraphInfo#
+  <style>
+    .epTile { min-width: 230px; padding: 4px 12px 8px; }
+    .epMain { display: flex; align-items: baseline; justify-content: space-between; }
+    .epLevel { font-size: 30px; font-weight: bold; line-height: 1.2; }
+    .epRange { font-size: 18px; }
+    .epBar { position: relative; height: 12px; margin: 4px 0 6px; overflow: hidden; border-radius: 6px; background: rgba(128, 128, 128, .3); }
+    .epFill { width: 0; height: 100%; border-radius: 6px; background: #2f9e58; transition: width .8s; }
+    .epFill.epLow { background: #d9822b; }
+    .epFill.epCritical { background: #c9302c; }
+    .epFill.epCharging { background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, .25) 0 8px, transparent 8px 16px); }
+    .epMark { position: absolute; top: 0; bottom: 0; width: 2px; background: currentColor; }
+    .epState { font-size: 13px; text-align: left; white-space: normal; }
+    .epChips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+    .epChip { padding: 2px 8px; border-radius: 10px; background: rgba(128, 128, 128, .2); font-size: 12px; white-space: nowrap; }
+    .epChip.epAlert { background: #c9302c; color: #fff; }
+    .epButtons { display: flex; gap: 6px; }
+    .epBtn { flex: 1; min-width: 32px; padding: 7px 0; border: 0; border-radius: 6px; background: rgba(128, 128, 128, .2); color: inherit; }
+    .epBtn:hover { background: rgba(128, 128, 128, .4); }
+    .epBtn.epOn { background: #2f9e58; color: #fff; }
+    .epLimit { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 12px; font-weight: normal; }
+    .epLimit input[type=range] { flex: 1; width: auto; margin: 0; }
+    .epFoot { margin-top: 6px; font-size: 11px; line-height: 1.3; opacity: .75; white-space: normal; }
+  </style>
+  <script>
+    (function() {
+      var tile = document.querySelector('.eqLogic[data-eqLogic_uid="#uid#"]')
+      if (!tile) return
+      var data = #ep_data#
+      var infos = data.infos
+      var actions = data.actions
+
+      function find(_class) {
+        return tile.querySelector(_class)
+      }
+
+      function has(_name) {
+        return infos[_name] !== undefined && infos[_name].value !== '' && infos[_name].value !== null
+      }
+
+      function value(_name) {
+        return has(_name) ? infos[_name].value : ''
+      }
+
+      function on(_name) {
+        return Number(value(_name)) == 1
+      }
+
+      function execute(_name, _value) {
+        var options = { id: actions[_name] }
+        if (_value !== undefined) options.value = _value
+        jeedom.cmd.execute(options)
+      }
+
+      function chip(_icon, _text, _alert) {
+        var element = document.createElement('span')
+        element.className = 'epChip' + (_alert ? ' epAlert' : '')
+        var icon = document.createElement('i')
+        icon.className = 'fas ' + _icon
+        element.appendChild(icon)
+        element.appendChild(document.createTextNode(' ' + _text))
+        find('.epChips').appendChild(element)
+      }
+
+      function button(_name, _icon, _title, _on) {
+        if (!actions[_name]) return
+        var element = document.createElement('button')
+        element.type = 'button'
+        element.className = 'epBtn' + (_on ? ' epOn' : '')
+        element.title = _title
+        element.setAttribute('aria-label', _title)
+        var icon = document.createElement('i')
+        icon.className = 'fas ' + _icon
+        element.appendChild(icon)
+        element.addEventListener('click', function() { execute(_name) })
+        find('.epButtons').appendChild(element)
+      }
+
+      function state() {
+        if (on('charging')) {
+          var text = '{{En charge}}'
+          if (Number(value('charging_rate')) > 0) text += ' · ' + value('charging_rate') + ' km/h'
+          if (value('charging_end') !== '') text += ' · {{fin}} ' + value('charging_end').split(' ').pop()
+          return text
+        }
+        if (on('moving')) return '{{En route}}'
+        if (on('ignition')) return '{{Contact mis}}'
+        if (on('plugged')) return '{{Branchée, pas en charge}}' + (has('charge_start_time') ? ' · {{départ à}} ' + value('charge_start_time') : '')
+        return has('battery_level') ? '{{Stationnée}}' : '{{En attente des données}}'
+      }
+
+      function display() {
+        var level = Number(value('battery_level'))
+        find('.epLevel').textContent = has('battery_level') ? level + ' %' : '–'
+        find('.epRange').textContent = has('autonomy') ? value('autonomy') + ' km' : ''
+        var fill = find('.epFill')
+        fill.style.width = Math.max(0, Math.min(100, level)) + '%'
+        fill.classList.toggle('epLow', level <= 25 && level > 10)
+        fill.classList.toggle('epCritical', level <= 10)
+        fill.classList.toggle('epCharging', on('charging'))
+        find('.epState').textContent = state()
+
+        var limit = Number(value('charge_limit')) || 100
+        find('.epMark').style.display = limit < 100 ? '' : 'none'
+        find('.epMark').style.left = limit + '%'
+        find('.epLimit').style.display = actions.charge_limit_set ? '' : 'none'
+        find('.epLimit span').textContent = limit < 100 ? '{{Arrêt à}} ' + limit + ' %' : '{{Sans limite}}'
+        var slider = find('.epLimit input')
+        if (!slider.matches(':active')) slider.value = limit
+
+        find('.epChips').textContent = ''
+        if (Number(value('alerts')) > 0) chip('fa-exclamation-triangle', value('alerts') + ' {{alerte(s)}}', true)
+        if (has('locked')) chip(on('locked') ? 'fa-lock' : 'fa-lock-open', on('locked') ? '{{Verrouillée}}' : '{{Déverrouillée}}', false)
+        if (Number(value('doors_open')) > 0) chip('fa-door-open', value('doors_open') + ' {{ouvert(s)}}', true)
+        if (on('precond')) chip('fa-fan', '{{Clim en marche}}', false)
+        if (has('outside_temp')) chip('fa-thermometer-half', value('outside_temp') + ' °C', false)
+        if (has('mileage')) chip('fa-road', Math.round(Number(value('mileage'))).toLocaleString() + ' km', false)
+
+        find('.epButtons').textContent = ''
+        if (on('charging')) button('charge_stop', 'fa-bolt', '{{Arrêter la charge}}', true)
+        else button('charge_start', 'fa-bolt', '{{Démarrer la charge}}', false)
+        if (on('precond')) button('precond_stop', 'fa-fan', '{{Arrêter la climatisation}}', true)
+        else button('precond_start', 'fa-fan', '{{Démarrer la climatisation}}', false)
+        button('lock', 'fa-lock', '{{Verrouiller}}', false)
+        button('unlock', 'fa-lock-open', '{{Déverrouiller}}', false)
+        button('lights', 'fa-lightbulb', '{{Allumer les feux}}', false)
+        button('horn', 'fa-bullhorn', '{{Klaxonner}}', false)
+        button('wakeup', 'fa-bell', '{{Réveiller le véhicule}}', false)
+
+        var foot = []
+        if (has('command_status')) foot.push(value('command_status'))
+        if (has('updated_at')) foot.push('{{Données du}} ' + value('updated_at'))
+        if (has('online') && !on('online')) foot.push('{{Peugeot injoignable}}')
+        find('.epFoot').textContent = foot.join(' · ')
+      }
+
+      function onUpdate(_id, _callback) {
+        if (typeof jeedom.cmd.addUpdateFunction == 'function') {
+          jeedom.cmd.addUpdateFunction(_id, _callback)
+        } else {
+          jeedom.cmd.update[_id] = _callback
+        }
+      }
+
+      // Jeedom ignore une fonction au texte identique à une fonction déjà inscrite :
+      // chaque information a donc la sienne, propre à cette tuile.
+      Object.keys(infos).forEach(function(_name) {
+        onUpdate(infos[_name].id, new Function('_options', "document.dispatchEvent(new CustomEvent('ep#uid#', { detail: { name: '" + _name + "', value: _options.value } }))"))
+      })
+      document.addEventListener('ep#uid#', function(_event) {
+        if (!infos[_event.detail.name]) return
+        infos[_event.detail.name].value = _event.detail.value
+        display()
+      })
+      find('.epLimit input').addEventListener('input', function() {
+        find('.epLimit span').textContent = this.value + ' %'
+      })
+      find('.epLimit input').addEventListener('change', function() {
+        execute('charge_limit_set', { slider: this.value })
+      })
+
+      var refresh = find('.refresh')
+      if ('#refresh_id#' != '') {
+        refresh.addEventListener('click', function() {
+          jeedom.cmd.execute({ id: '#refresh_id#' })
+        })
+      } else {
+        refresh.remove()
+      }
+      display()
+    })()
+  </script>
+</div>

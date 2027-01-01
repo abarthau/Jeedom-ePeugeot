@@ -1,0 +1,61 @@
+<p align="center"><img src="plugin_info/epeugeot_icon.png" width="120" alt="Icône du plugin"></p>
+
+<h1 align="center">Jeedom – e-Peugeot</h1>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL%20v3-blue.svg" alt="Licence GPL v3"></a>
+  <img src="https://img.shields.io/badge/Jeedom-4.2%2B-green.svg" alt="Jeedom 4.2+">
+  <img src="https://img.shields.io/badge/Debian-11%2B-red.svg" alt="Debian 11+">
+</p>
+
+<p align="center">
+  Plugin Jeedom <b>gratuit</b> pour les véhicules électriques Peugeot : e-Rifter, e-208, e-2008, e-Partner...<br>
+  📖 <a href="https://abarthau.github.io/Jeedom-ePeugeot/fr_FR/">Documentation complète</a> · <a href="https://abarthau.github.io/Jeedom-ePeugeot/fr_FR/changelog">Changelog</a>
+</p>
+
+## Fonctionnalités
+
+- **Informations** : batterie, autonomie, charge, énergie et santé de la batterie, position, portes, kilométrage, température extérieure, batterie 12 V, dernier trajet, entretien, alertes.
+- **Commandes** : charge, heure de charge, limite de charge en %, climatisation, verrouillage, feux, klaxon, réveil du véhicule.
+- **Temps réel** : verrouillage, portes, branchement, charge et climatisation sont mis à jour dès que Peugeot les transmet.
+- **Tuile dédiée** : niveau, état de la charge, boutons et limite de charge.
+
+Seules les informations réellement fournies par le véhicule sont créées.
+
+## Ce qu'il faut
+
+- Un compte **MyPeugeot** avec le véhicule déjà visible dans l'application.
+- Pour les commandes : le service **E-Remote** ou **Connect Plus** actif. Le verrouillage, les feux et le klaxon demandent Connect Plus ou Remote Control.
+- Jeedom 4.2 ou plus récent, Debian 11 ou plus récent, et un accès à Internet.
+
+## Installation depuis GitHub
+
+1. Dans Jeedom, **Réglages → Système → Configuration → Mises à jour/Market** : activez la source **GitHub**.
+2. **Plugins → Gestion des plugins → Ajouter depuis une autre source** :
+   - Type de source : `GitHub`
+   - ID logique du plugin : `epeugeot`
+   - Utilisateur ou organisation du dépôt : `abarthau`
+   - Nom du dépôt : `Jeedom-ePeugeot`
+   - Branche : `main`
+3. Activez le plugin, installez les dépendances, démarrez le démon, puis suivez la [connexion du compte](https://abarthau.github.io/Jeedom-ePeugeot/fr_FR/).
+
+Installation manuelle : copiez ce dépôt dans `/var/www/html/plugins/epeugeot` (nom obligatoire), puis donnez-le à `www-data`.
+
+## Limites
+
+Peugeot n'offre pas d'API aux particuliers. Le plugin suit le même chemin que l'application MyPeugeot : Peugeot peut le modifier sans prévenir.
+
+## Tests
+
+Les tests exécutent le vrai code face à des serveurs Peugeot simulés :
+
+```
+pip install -r resources/requirements.txt
+python -m unittest discover tests
+php tests/run.php
+```
+
+## Licence et mentions
+
+GPL v3. Projet indépendant, sans lien avec Peugeot ni Stellantis, dont les marques leur appartiennent.
+Le protocole est repris de deux projets libres : [psa_car_controller](https://github.com/flobz/psa_car_controller) (GPL v3), notamment pour les codes OTP, et [homeassistant-stellantis-vehicles](https://github.com/andreadegiovine/homeassistant-stellantis-vehicles) (MIT), notamment pour les paramètres de l'application par pays (`peugeot_apps.json`).

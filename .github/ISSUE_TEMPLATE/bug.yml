@@ -1,0 +1,43 @@
+name: 🐞 Problème
+description: Quelque chose ne fonctionne pas comme prévu
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Consultez d'abord la [documentation](https://abarthau.github.io/Jeedom-ePeugeot/fr_FR/) (section Dépannage).
+
+        ⚠️ Ce ticket est **public** : n'indiquez jamais votre mot de passe, votre code PIN, un code SMS, une adresse `mymap://`, ni le numéro de série (VIN) ou la position de votre véhicule.
+  - type: textarea
+    id: description
+    attributes:
+      label: Que se passe-t-il ?
+      description: Ce que vous faites, ce que vous attendiez, ce qui arrive.
+    validations:
+      required: true
+  - type: input
+    id: vehicle
+    attributes:
+      label: Véhicule et année
+      placeholder: e-Rifter 2023
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: La même action fonctionne-t-elle dans l'application MyPeugeot ?
+      options: [Oui, Non, Pas essayé]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions du plugin, de Jeedom et de Debian
+      placeholder: Plugin 1.0.0, Jeedom 4.4.19, Debian 12
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Extrait du log epeugeotd (en mode Debug)
+      render: text

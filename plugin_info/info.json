@@ -1,0 +1,24 @@
+{
+  "id": "epeugeot",
+  "name": "e-Peugeot",
+  "pluginVersion": "1.0.0",
+  "description": {
+    "fr_FR": "Véhicules électriques Peugeot (e-Rifter, e-208, e-2008, e-Partner...) : batterie, autonomie, charge, position, portes, trajets, entretien et alertes. Commandes à distance : charge, limite de charge, climatisation, verrouillage, feux et klaxon.",
+    "en_US": "Peugeot electric vehicles (e-Rifter, e-208, e-2008, e-Partner...): battery, range, charging, location, doors, trips, maintenance and alerts. Remote commands: charging, charge limit, preconditioning, door locks, lights and horn."
+  },
+  "licence": "GPL",
+  "author": "abarthau",
+  "require": "4.2",
+  "os": {"min": 11},
+  "category": "automation protocol",
+  "language": ["fr_FR"],
+  "hasDependency": true,
+  "hasOwnDeamon": true,
+  "maxDependancyInstallTime": 10,
+  "documentation": "https://abarthau.github.io/Jeedom-ePeugeot/#language#/",
+  "changelog": "https://abarthau.github.io/Jeedom-ePeugeot/#language#/changelog",
+  "documentation_beta": "https://abarthau.github.io/Jeedom-ePeugeot/#language#/",
+  "changelog_beta": "https://abarthau.github.io/Jeedom-ePeugeot/#language#/changelog",
+  "issue": "https://github.com/abarthau/Jeedom-ePeugeot/issues",
+  "compatibility": ["miniplus", "smart", "rpi", "docker", "diy", "atlas", "luna"]
+}

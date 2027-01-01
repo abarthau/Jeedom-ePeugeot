@@ -1,0 +1,497 @@
+<?php
+/* This file is part of the Jeedom plugin epeugeot.
+ * Licensed under the GNU General Public License v3 or later.
+ */
+
+require_once __DIR__ . '/../../../../core/php/core.inc.php';
+
+class epeugeot extends eqLogic {
+  /** Jetons Peugeot et activation des commandes : chiffrés en base par Jeedom */
+  public static $_encryptConfigKey = array('session');
+
+  /** Jeedom autorise la personnalisation de la tuile */
+  public static $_widgetPossibility = array('custom' => true);
+
+  const DEFAULT_PORT = 55137;
+
+  /* ------------------------------ Dépendances ------------------------------ */
+
+  private static function resourcesPath() {
+    return realpath(__DIR__ . '/../../resources');
+  }
+
+  private static function python() {
+    return self::resourcesPath() . '/venv/bin/python3';
+  }
+
+  public static function dependancy_info() {
+    $return = array(
+      'log' => log::getPathToLog(__CLASS__ . '_update'),
+      'progress_file' => jeedom::getTmpFolder(__CLASS__) . '/dependance',
+      'state' => 'nok',
+    );
+    if (file_exists($return['progress_file'])) {
+      $return['state'] = 'in_progress';
+    } elseif (file_exists(self::python())) {
+      $output = array();
+      $code = 1;
+      exec(escapeshellarg(self::python()) . ' -c "import requests, Crypto.Cipher.AES; from paho.mqtt.client import CallbackAPIVersion" 2>&1', $output, $code);
+      if ($code === 0) {
+        $return['state'] = 'ok';
+      }
+    }
+    return $return;
+  }
+
+  public static function dependancy_install() {
+    log::remove(__CLASS__ . '_update');
+    return array(
+      'script' => self::resourcesPath() . '/install_apt.sh ' . jeedom::getTmpFolder(__CLASS__) . '/dependance',
+      'log' => log::getPathToLog(__CLASS__ . '_update'),
+    );
+  }
+
+  /* --------------------------------- Démon --------------------------------- */
+
+  private static function pidFile() {
+    return jeedom::getTmpFolder(__CLASS__) . '/deamon.pid';
+  }
+
+  private static function port() {
+    $port = intval(config::byKey('socketport', __CLASS__, self::DEFAULT_PORT));
+    return ($port > 1023 && $port < 65536) ? $port : self::DEFAULT_PORT;
+  }
+
+  public static function deamon_info() {
+    $return = array('log' => __CLASS__ . 'd', 'state' => 'nok', 'launchable' => 'ok');
+    $pidFile = self::pidFile();
+    if (file_exists($pidFile)) {
+      if (@posix_getsid(intval(trim(file_get_contents($pidFile))))) {
+        $return['state'] = 'ok';
+      } else {
+        shell_exec(system::getCmdSudo() . 'rm -f ' . escapeshellarg($pidFile) . ' > /dev/null 2>&1');
+      }
+    }
+    return $return;
+  }
+
+  public static function deamon_start() {
+    self::deamon_stop();
+    $callback = network::getNetworkAccess('internal', 'http:127.0.0.1:port:comp') . '/plugins/epeugeot/core/php/jeeEpeugeot.php';
+    // Variables d'environnement : la clé n'apparaît pas dans la liste des processus, et le démon a l'heure de Jeedom
+    $cmd = 'EPEUGEOT_APIKEY=' . escapeshellarg(jeedom::getApiKey(__CLASS__));
+    $cmd .= ' TZ=' . escapeshellarg(date_default_timezone_get());
+    $cmd .= ' nohup ' . escapeshellarg(self::python()) . ' ' . escapeshellarg(self::resourcesPath() . '/epeugeotd/epeugeotd.py');
+    $cmd .= ' --loglevel ' . escapeshellarg(log::convertLogLevel(log::getLogLevel(__CLASS__)));
+    $cmd .= ' --port ' . self::port();
+    $cmd .= ' --callback ' . escapeshellarg($callback);
+    $cmd .= ' --pid ' . escapeshellarg(self::pidFile());
+    log::add(__CLASS__, 'info', __('Lancement du démon', __FILE__));
+    exec($cmd . ' >> ' . log::getPathToLog(__CLASS__ . 'd') . ' 2>&1 &');
+    for ($i = 0; $i < 20; $i++) {
+      $info = self::deamon_info();
+      if ($info['state'] == 'ok') {
+        message::removeAll(__CLASS__, 'unableStartDeamon');
+        return true;
+      }
+      sleep(1);
+    }
+    log::add(__CLASS__, 'error', __('Impossible de lancer le démon, consultez le log epeugeotd', __FILE__), 'unableStartDeamon');
+    return false;
+  }
+
+  public static function deamon_stop() {
+    $pidFile = self::pidFile();
+    if (file_exists($pidFile)) {
+      $pid = intval(trim(file_get_contents($pidFile)));
+      if ($pid > 1) {
+        // Arrêt normal d'abord : le démon finit d'enregistrer ses jetons
+        shell_exec(system::getCmdSudo() . 'kill ' . $pid . ' > /dev/null 2>&1');
+        for ($i = 0; $i < 10 && @posix_getsid($pid); $i++) {
+          usleep(500000);
+        }
+      }
+    }
+    system::kill('epeugeotd.py');
+  }
+
+  /** Envoie une demande au démon et retourne sa réponse. */
+  public static function request($_params, $_timeout = 90) {
+    $info = self::deamon_info();
+    if ($info['state'] != 'ok') {
+      throw new Exception(__('Le démon n\'est pas démarré', __FILE__));
+    }
+    $socket = @stream_socket_client('tcp://127.0.0.1:' . self::port(), $errno, $error, 5);
+    if ($socket === false) {
+      throw new Exception(__('Impossible de joindre le démon', __FILE__));
+    }
+    stream_set_timeout($socket, $_timeout);
+    $_params['apikey'] = jeedom::getApiKey(__CLASS__);
+    fwrite($socket, json_encode($_params) . "\n");
+    $answer = json_decode((string) stream_get_contents($socket), true);
+    fclose($socket);
+    if (!is_array($answer) || !isset($answer['state'])) {
+      throw new Exception(__('Le démon n\'a pas répondu, consultez le log epeugeotd', __FILE__));
+    }
+    if ($answer['state'] != 'ok') {
+      throw new Exception($answer['message']);
+    }
+    return $answer['result'];
+  }
+
+  /** Demande au démon de relire la configuration et les véhicules, s'il tourne. */
+  public static function reloadDaemon() {
+    try {
+      $info = self::deamon_info();
+      if ($info['state'] == 'ok') {
+        self::request(array('action' => 'reload'), 5);
+      }
+    } catch (Exception $e) {
+      log::add(__CLASS__, 'warning', $e->getMessage());
+    }
+  }
+
+  /** Configuration remise au démon à sa demande. */
+  public static function daemonConfig() {
+    $session = config::byKey('session', __CLASS__, '');
+    if (is_string($session)) {
+      $session = json_decode($session, true);
+    }
+    $vehicles = array();
+    foreach (eqLogic::byType(__CLASS__, true) as $eqLogic) {
+      if ($eqLogic->getLogicalId() != '' && $eqLogic->getConfiguration('apiId') != '') {
+        $vehicles[] = array(
+          'vin' => $eqLogic->getLogicalId(),
+          'id' => $eqLogic->getConfiguration('apiId'),
+          'charge_limit' => $eqLogic->chargeLimit(),
+        );
+      }
+    }
+    return array(
+      'session' => (is_array($session) && count($session) > 0) ? $session : null,
+      'country' => config::byKey('country', __CLASS__, 'FR'),
+      'poll' => intval(config::byKey('poll', __CLASS__, 300)),
+      'wake' => intval(config::byKey('wake', __CLASS__, 15)),
+      'vehicles' => $vehicles,
+    );
+  }
+
+  /** Message reçu du démon. */
+  public static function handleMessage($_message) {
+    $type = isset($_message['type']) ? $_message['type'] : '';
+    switch ($type) {
+      case 'hello':
+        return self::daemonConfig();
+      case 'session':
+        config::save('session', json_encode($_message['session']), __CLASS__);
+        return array();
+      case 'auth':
+        self::handleAuth($_message);
+        return array();
+      case 'update':
+        $eqLogic = eqLogic::byLogicalId($_message['vin'], __CLASS__);
+        if (is_object($eqLogic)) {
+          $eqLogic->updateValues($_message['values']);
+        }
+        return array();
+    }
+    throw new Exception('Message inconnu : ' . $type);
+  }
+
+  private static function handleAuth($_message) {
+    $isRemote = ($_message['scope'] == 'remote');
+    $key = $isRemote ? 'authRemote' : 'authAccount';
+    message::removeAll(__CLASS__, $key);
+    if (!empty($_message['expired'])) {
+      $text = $isRemote
+        ? __('Les commandes à distance Peugeot ne sont plus autorisées. Réactivez-les dans la configuration du plugin.', __FILE__)
+        : __('La connexion au compte Peugeot a expiré. Reconnectez-le dans la configuration du plugin.', __FILE__);
+      message::add(__CLASS__, $text, '', $key);
+      log::add(__CLASS__, 'warning', $text);
+    }
+    if ($isRemote) {
+      foreach (eqLogic::byType(__CLASS__, true) as $eqLogic) {
+        $eqLogic->updateValues(array('remote_state' => $_message['ok'] ? 1 : 0));
+      }
+    }
+  }
+
+  /* -------------------------------- Véhicules ------------------------------- */
+
+  /** Pays pour lesquels l'application MyPeugeot existe. */
+  public static function countries() {
+    $apps = json_decode(file_get_contents(self::resourcesPath() . '/epeugeotd/peugeot_apps.json'), true);
+    return array_keys($apps['configs']);
+  }
+
+  /** Crée ou met à jour un équipement par véhicule du compte. */
+  public static function sync($_vehicles) {
+    $result = array('created' => 0, 'updated' => 0);
+    foreach ($_vehicles as $vehicle) {
+      $eqLogic = eqLogic::byLogicalId($vehicle['vin'], __CLASS__);
+      $isNew = !is_object($eqLogic);
+      if ($isNew) {
+        $eqLogic = new epeugeot();
+        $eqLogic->setEqType_name(__CLASS__);
+        $eqLogic->setLogicalId($vehicle['vin']);
+        $name = trim($vehicle['label']) != '' ? $vehicle['label'] : 'Peugeot';
+        $eqLogic->setName($name . ' ' . substr($vehicle['vin'], -4));
+        $eqLogic->setIsEnable(1);
+        $eqLogic->setIsVisible(1);
+        $eqLogic->setCategory('automatism', 1);
+      }
+      $eqLogic->setConfiguration('apiId', $vehicle['id']);
+      foreach (array('brand', 'label', 'motorization', 'picture') as $key) {
+        $eqLogic->setConfiguration($key, $vehicle[$key]);
+      }
+      if (count($vehicle['services']) > 0) {
+        $eqLogic->setConfiguration('services', implode(', ', $vehicle['services']));
+      }
+      $eqLogic->save();
+      $result[$isNew ? 'created' : 'updated']++;
+    }
+    return $result;
+  }
+
+  public function getImage() {
+    $picture = $this->getConfiguration('picture');
+    if (is_string($picture) && strpos($picture, 'https://') === 0) {
+      return htmlspecialchars($picture, ENT_QUOTES);
+    }
+    return 'plugins/epeugeot/plugin_info/epeugeot_icon.png';
+  }
+
+  public function chargeLimit() {
+    $limit = intval($this->getConfiguration('chargeLimit', 100));
+    return ($limit >= 20 && $limit <= 100) ? $limit : 100;
+  }
+
+  public function postSave() {
+    $this->createCommands();
+    $this->checkAndUpdateCmd('charge_limit', $this->chargeLimit());
+    self::reloadDaemon();
+  }
+
+  public function postRemove() {
+    self::reloadDaemon();
+  }
+
+  /* -------------------------------- Commandes ------------------------------- */
+
+  /**
+   * logicalId => nom, sous-type, options. Une info n'est créée qu'à la première valeur reçue :
+   * l'équipement ne contient donc que ce que le véhicule fournit réellement.
+   */
+  public static function infoDefinitions() {
+    $hidden = array('visible' => 0);
+    return array(
+      'battery_level' => array('Batterie', 'numeric', array('unite' => '%', 'min' => 0, 'max' => 100, 'history' => 1, 'generic' => 'BATTERY')),
+      'autonomy' => array('Autonomie', 'numeric', array('unite' => 'km', 'history' => 1)),
+      'plugged' => array('Branchée', 'binary', array()),
+      'charging' => array('En charge', 'binary', array('generic' => 'BATTERY_CHARGING')),
+      'charging_status' => array('État de la charge', 'string', array()),
+      'charging_mode' => array('Type de charge', 'string', $hidden),
+      'charging_rate' => array('Vitesse de charge', 'numeric', array('unite' => 'km/h')),
+      'charging_remaining' => array('Temps de charge restant', 'numeric', array('unite' => 'min')),
+      'charging_end' => array('Fin de charge estimée', 'string', array()),
+      'charge_start_time' => array('Heure de charge différée', 'string', array()),
+      'charge_limit' => array('Limite de charge', 'numeric', array('unite' => '%', 'min' => 50, 'max' => 100)),
+      'charging_type' => array('Limite de charge du véhicule', 'string', $hidden),
+      'battery_energy' => array('Énergie dans la batterie', 'numeric', array('unite' => 'kWh')),
+      'battery_capacity' => array('Capacité de la batterie', 'numeric', array('unite' => 'kWh') + $hidden),
+      'battery_soh' => array('Santé de la batterie', 'numeric', array('unite' => '%', 'history' => 1)),
+      'battery_resistance' => array('Santé batterie (résistance)', 'numeric', array('unite' => '%') + $hidden),
+      'battery_12v' => array('Batterie 12 V', 'numeric', array('unite' => '%', 'history' => 1)),
+      'precond' => array('Climatisation', 'binary', array()),
+      'precond_status' => array('État de la climatisation', 'string', $hidden),
+      'precond_programs' => array('Programmes de climatisation', 'string', $hidden),
+      'locked' => array('Verrouillée', 'binary', array()),
+      'doors_open' => array('Ouvrants ouverts', 'numeric', array()),
+      'door_driver' => array('Porte conducteur', 'binary', $hidden),
+      'door_passenger' => array('Porte passager', 'binary', $hidden),
+      'door_rear_left' => array('Porte arrière gauche', 'binary', $hidden),
+      'door_rear_right' => array('Porte arrière droite', 'binary', $hidden),
+      'door_trunk' => array('Coffre', 'binary', $hidden),
+      'door_rear_window' => array('Lunette arrière', 'binary', $hidden),
+      'door_roof_window' => array('Toit ouvrant', 'binary', $hidden),
+      'mileage' => array('Kilométrage', 'numeric', array('unite' => 'km', 'history' => 1)),
+      'ignition' => array('Contact', 'binary', array()),
+      'ignition_status' => array('État du contact', 'string', $hidden),
+      'moving' => array('En mouvement', 'binary', array()),
+      'speed' => array('Vitesse', 'numeric', array('unite' => 'km/h') + $hidden),
+      'driving_mode' => array('Mode de conduite', 'string', $hidden),
+      'belt_driver' => array('Ceinture conducteur oubliée', 'binary', $hidden),
+      'belt_passenger' => array('Ceinture passager oubliée', 'binary', $hidden),
+      'position' => array('Position', 'string', array()),
+      'latitude' => array('Latitude', 'numeric', $hidden),
+      'longitude' => array('Longitude', 'numeric', $hidden),
+      'altitude' => array('Altitude', 'numeric', array('unite' => 'm') + $hidden),
+      'heading' => array('Cap', 'numeric', array('unite' => '°') + $hidden),
+      'position_date' => array('Date de la position', 'string', $hidden),
+      'outside_temp' => array('Température extérieure', 'numeric', array('unite' => '°C', 'generic' => 'TEMPERATURE')),
+      'daylight' => array('Jour', 'binary', $hidden),
+      'alarm' => array('Alarme active', 'binary', $hidden),
+      'alerts' => array('Alertes', 'numeric', array()),
+      'alerts_list' => array('Liste des alertes', 'string', $hidden),
+      'maintenance_km' => array('Entretien dans (km)', 'numeric', array('unite' => 'km')),
+      'maintenance_days' => array('Entretien dans (jours)', 'numeric', array('unite' => 'j')),
+      'trip_distance' => array('Dernier trajet : distance', 'numeric', array('unite' => 'km')),
+      'trip_duration' => array('Dernier trajet : durée', 'numeric', array('unite' => 'min')),
+      'trip_energy' => array('Dernier trajet : énergie', 'numeric', array('unite' => 'kWh')),
+      'trip_consumption' => array('Dernier trajet : consommation', 'numeric', array('unite' => 'kWh/100km')),
+      'trip_avg_speed' => array('Dernier trajet : vitesse moyenne', 'numeric', array('unite' => 'km/h') + $hidden),
+      'trip_max_speed' => array('Dernier trajet : vitesse maximale', 'numeric', array('unite' => 'km/h') + $hidden),
+      'trip_start' => array('Dernier trajet : départ', 'string', $hidden),
+      'trip_end' => array('Dernier trajet : arrivée', 'string', $hidden),
+      'privacy' => array('Mode privé', 'binary', $hidden),
+      'online' => array('Données disponibles', 'binary', $hidden),
+      'remote_state' => array('Commandes à distance actives', 'binary', $hidden),
+      'command_status' => array('Dernière commande', 'string', array()),
+      'updated_at' => array('Dernière mise à jour', 'string', array()),
+    );
+  }
+
+  public static function actionDefinitions() {
+    return array(
+      'refresh' => array('Rafraîchir', 'other', array()),
+      'wakeup' => array('Réveiller le véhicule', 'other', array()),
+      'charge_start' => array('Démarrer la charge', 'other', array()),
+      'charge_stop' => array('Arrêter la charge', 'other', array()),
+      'charge_start_time_set' => array('Programmer la charge', 'message', array('visible' => 0)),
+      'charge_limit_set' => array('Régler la limite de charge', 'slider', array('min' => 50, 'max' => 100, 'step' => 5, 'value' => 'charge_limit')),
+      'charge_daily' => array('Charge limitée (véhicule)', 'other', array('visible' => 0)),
+      'charge_trip' => array('Charge complète (véhicule)', 'other', array('visible' => 0)),
+      'precond_start' => array('Démarrer la climatisation', 'other', array()),
+      'precond_stop' => array('Arrêter la climatisation', 'other', array()),
+      'lock' => array('Verrouiller', 'other', array()),
+      'unlock' => array('Déverrouiller', 'other', array('confirm' => 1)),
+      'lights' => array('Allumer les feux', 'other', array()),
+      'horn' => array('Klaxonner', 'other', array('visible' => 0, 'confirm' => 1)),
+    );
+  }
+
+  private function createCommand($_type, $_logicalId, $_definition, $_order) {
+    list($name, $subType, $options) = $_definition;
+    $cmd = new epeugeotCmd();
+    $cmd->setEqLogic_id($this->getId());
+    $cmd->setLogicalId($_logicalId);
+    $cmd->setName(__($name, __FILE__));
+    $cmd->setType($_type);
+    $cmd->setSubType($subType);
+    $cmd->setOrder($_order);
+    $cmd->setIsVisible(isset($options['visible']) ? $options['visible'] : 1);
+    if ($_type == 'info') {
+      $cmd->setIsHistorized(isset($options['history']) ? 1 : 0);
+    }
+    if (isset($options['unite'])) {
+      $cmd->setUnite($options['unite']);
+    }
+    if (isset($options['generic'])) {
+      $cmd->setGeneric_type($options['generic']);
+    }
+    if (isset($options['min'])) {
+      $cmd->setConfiguration('minValue', $options['min']);
+      $cmd->setConfiguration('maxValue', $options['max']);
+    }
+    if (isset($options['step'])) {
+      $cmd->setDisplay('parameters', array('step' => $options['step']));
+    }
+    if (isset($options['confirm'])) {
+      $cmd->setConfiguration('actionConfirm', 1);
+    }
+    if ($subType == 'message') {
+      $cmd->setDisplay('title_disable', 1);
+      $cmd->setDisplay('message_placeholder', __('Heure, par exemple 22:30', __FILE__));
+    }
+    if (isset($options['value'])) {
+      $info = $this->getCmd('info', $options['value']);
+      if (is_object($info)) {
+        $cmd->setValue($info->getId());
+      }
+    }
+    $cmd->save();
+    return $cmd;
+  }
+
+  /** Crée les actions et la limite de charge. Les commandes existantes, peut-être personnalisées, sont conservées. */
+  public function createCommands() {
+    $infos = self::infoDefinitions();
+    if (!is_object($this->getCmd('info', 'charge_limit'))) {
+      $this->createCommand('info', 'charge_limit', $infos['charge_limit'], array_search('charge_limit', array_keys($infos)));
+    }
+    $order = 100;
+    foreach (self::actionDefinitions() as $logicalId => $definition) {
+      $order++;
+      if (!is_object($this->getCmd('action', $logicalId))) {
+        $this->createCommand('action', $logicalId, $definition, $order);
+      }
+    }
+  }
+
+  public function updateValues($_values) {
+    $definitions = self::infoDefinitions();
+    $created = false;
+    foreach ($_values as $logicalId => $value) {
+      if (!isset($definitions[$logicalId])) {
+        continue;
+      }
+      if (!is_object($this->getCmd('info', $logicalId))) {
+        $this->createCommand('info', $logicalId, $definitions[$logicalId], array_search($logicalId, array_keys($definitions)));
+        $created = true;
+      }
+      $this->checkAndUpdateCmd($logicalId, $value);
+    }
+    if ($created) {
+      $this->refreshWidget();
+    }
+  }
+
+  /* ---------------------------------- Tuile --------------------------------- */
+
+  public function toHtml($_version = 'dashboard') {
+    if ($this->getConfiguration('widgetStandard', 0) == 1) {
+      return parent::toHtml($_version);
+    }
+    $replace = $this->preToHtml($_version);
+    if (!is_array($replace)) {
+      return $replace;
+    }
+    $data = array('infos' => array(), 'actions' => array());
+    foreach ($this->getCmd() as $cmd) {
+      if ($cmd->getType() == 'info') {
+        $data['infos'][$cmd->getLogicalId()] = array('id' => $cmd->getId(), 'value' => $cmd->execCmd());
+      } elseif ($cmd->getIsVisible() == 1) {
+        $data['actions'][$cmd->getLogicalId()] = $cmd->getId();
+      }
+    }
+    // Textes venant de Peugeot : aucun caractère HTML ne doit passer dans le script
+    $replace['#ep_data#'] = json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    return $this->postToHtml($_version, template_replace($replace, getTemplate('core', 'dashboard', 'epeugeot', __CLASS__)));
+  }
+}
+
+class epeugeotCmd extends cmd {
+  public function dontRemoveCmd() {
+    return true;
+  }
+
+  public function execute($_options = array()) {
+    if ($this->getType() != 'action') {
+      return;
+    }
+    $eqLogic = $this->getEqLogic();
+    $logicalId = $this->getLogicalId();
+    if ($logicalId == 'charge_limit_set') {
+      $limit = isset($_options['slider']) ? intval($_options['slider']) : 100;
+      $eqLogic->setConfiguration('chargeLimit', max(50, min(100, $limit)));
+      $eqLogic->save();
+      return;
+    }
+    epeugeot::request(array(
+      'action' => 'command',
+      'vin' => $eqLogic->getLogicalId(),
+      'cmd' => $logicalId,
+      'value' => isset($_options['message']) ? $_options['message'] : null,
+    ));
+  }
+}

@@ -1,0 +1,81 @@
+<?php
+/* Tests de la partie PHP, sans Jeedom : php tests/run.php */
+require_once __DIR__ . '/bootstrap.php';
+
+$failures = 0;
+function check($_label, $_condition) {
+  global $failures;
+  echo ($_condition ? 'ok      ' : 'ECHEC   ') . $_label . "\n";
+  $failures += $_condition ? 0 : 1;
+}
+
+$vehicle = array('id' => 'api1', 'vin' => 'VINTEST0000001234', 'brand' => 'AP', 'label' => 'e-Rifter',
+  'motorization' => 'Electric', 'picture' => 'https://example.test/car.png?a=1&b=2', 'services' => array('E-Remote'));
+check('création', epeugeot::sync(array($vehicle)) == array('created' => 1, 'updated' => 0));
+check('mise à jour sans doublon', epeugeot::sync(array($vehicle)) == array('created' => 0, 'updated' => 1) && count(eqLogic::$all) == 1);
+$car = eqLogic::byLogicalId('VINTEST0000001234', 'epeugeot');
+check('nom', $car->getName() == 'e-Rifter 1234');
+check('image échappée', $car->getImage() == 'https://example.test/car.png?a=1&amp;b=2');
+check('toutes les actions', count($car->getCmd()) == count(epeugeot::actionDefinitions()) + 1);
+check('confirmation avant déverrouillage', $car->getCmd('action', 'unlock')->getConfiguration('actionConfirm') == 1);
+check('curseur lié à la limite', $car->getCmd('action', 'charge_limit_set')->getValue() == $car->getCmd('info', 'charge_limit')->getId());
+
+// Informations créées à la première valeur reçue
+check('pas d\'info sans donnée', !is_object($car->getCmd('info', 'battery_level')));
+epeugeot::handleMessage(array('type' => 'update', 'vin' => 'VINTEST0000001234', 'values' => array('battery_level' => 63, 'inconnue' => 1)));
+check('info créée', $car->getCmd('info', 'battery_level')->execCmd() == 63 && $car->getCmd('info', 'battery_level')->getIsHistorized() == 1);
+check('info inconnue ignorée', !is_object($car->getCmd('info', 'inconnue')));
+$all = array_map(function ($_definition) {
+  return $_definition[1] == 'string' ? '</script>"\'' : 1;
+}, epeugeot::infoDefinitions());
+$car->updateValues($all);
+check('toutes les infos, sans nom en double', count($car->getCmd()) == count(epeugeot::actionDefinitions()) + count(epeugeot::infoDefinitions()));
+
+// Le démon et Jeedom doivent connaître les mêmes informations
+$mapper = file_get_contents(__DIR__ . '/../resources/epeugeotd/mapper.py');
+$daemon = file_get_contents(__DIR__ . '/../resources/epeugeotd/epeugeotd.py');
+preg_match_all("/(?:put\(|values\[)'(\w+)'/", $mapper, $found);
+preg_match_all("/'((?:door|belt|maintenance|alerts|trip)_?\w*)'/", $mapper, $more);
+$names = array_diff(array_unique(array_merge($found[1], $more[1])), array('belt', 'beltStatus', 'doorsState', 'doors', 'doors_state', 'doors_locking_state', 'doors_opening_state'));
+check('infos du démon connues de Jeedom : ' . implode(' ', array_diff($names, array_keys(epeugeot::infoDefinitions()))),
+  count($names) > 40 && count(array_diff($names, array_keys(epeugeot::infoDefinitions()))) == 0);
+$missing = array_filter(array_keys(epeugeot::actionDefinitions()), function ($_name) use ($daemon) {
+  return $_name != 'charge_limit_set' && strpos($daemon, "'" . $_name . "'") === false;
+});
+check('actions connues du démon ' . implode(' ', $missing), count($missing) == 0);
+
+// Limite de charge
+$limit = $car->getCmd('action', 'charge_limit_set');
+$limit->execute(array('slider' => 80));
+check('limite enregistrée', $car->getCmd('info', 'charge_limit')->execCmd() == 80);
+$config = epeugeot::daemonConfig();
+check('limite transmise au démon', $config['vehicles'] == array(array('vin' => 'VINTEST0000001234', 'id' => 'api1', 'charge_limit' => 80)));
+check('session absente', $config['session'] === null);
+epeugeot::handleMessage(array('type' => 'session', 'session' => array('access_token' => 'é')));
+$config = epeugeot::daemonConfig();
+check('session conservée', $config['session'] == array('access_token' => 'é'));
+check('session chiffrée par Jeedom', in_array('session', epeugeot::$_encryptConfigKey));
+
+// Alertes de connexion
+epeugeot::handleMessage(array('type' => 'auth', 'scope' => 'remote', 'ok' => false, 'expired' => true));
+epeugeot::handleMessage(array('type' => 'auth', 'scope' => 'remote', 'ok' => false, 'expired' => true));
+check('un seul message', count(message::$all) == 1 && $car->getCmd('info', 'remote_state')->execCmd() == 0);
+epeugeot::handleMessage(array('type' => 'auth', 'scope' => 'remote', 'ok' => true, 'expired' => false));
+check('message retiré', count(message::$all) == 0);
+check('aucun jeton dans les logs', strpos(implode("\n", log::$lines), 'é"') === false);
+
+// Tuile
+$html = $car->toHtml();
+check('tuile : texte hostile neutralisé', substr_count($html, '</script>') == 1);
+check('tuile : aucun repère oublié', !preg_match('/#(ep_data|uid|id|width|refresh_id)#/', $html));
+$car->setConfiguration('widgetStandard', 1);
+check('tuile standard', $car->toHtml() == 'tuile standard');
+
+try {
+  $car->getCmd('action', 'lock')->execute();
+  check('démon arrêté signalé', false);
+} catch (Exception $e) {
+  check('démon arrêté signalé', strpos($e->getMessage(), 'démon') !== false);
+}
+echo $failures == 0 ? "\nTous les tests passent\n" : "\n$failures échec(s)\n";
+exit($failures == 0 ? 0 : 1);

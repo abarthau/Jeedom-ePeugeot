@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 Documentation
+    url: https://abarthau.github.io/Jeedom-ePeugeot/fr_FR/
+    about: Connexion, commandes à distance, réglages, dépannage.

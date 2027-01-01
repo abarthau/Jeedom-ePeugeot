@@ -1,0 +1,6 @@
+.DS_Store
+Thumbs.db
+__pycache__/
+resources/venv/
+resources/python/
+resources/uvboot/
