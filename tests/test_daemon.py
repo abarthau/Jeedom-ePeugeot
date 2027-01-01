@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from fakes import FakeApi, FakeBroker, FakeOtp
+from fakes import FakeApi, FakeBroker, FakeOtp, FakePortal
 from test_mapper import RECENT
 
 import epeugeotd
@@ -81,6 +81,41 @@ class DaemonTest(unittest.TestCase):
         self.assertEqual((values['trip_distance'], values['trip_duration']), (30.0, 30))
         with self.assertRaisesRegex(psa.PsaError, 'non activées'):
             self.daemon.handle({'action': 'command', 'vin': VIN, 'cmd': 'lock'})
+
+    def test_trip_history(self):
+        self.login(activate=False)
+        trips = [trip for message in self.api.messages if message['type'] == 'trips' for trip in message['trips']]
+        self.assertEqual([(t['id'], t['distance'], t['end'] - t['start']) for t in trips], [('1', 3.0, 600), ('2', 30.0, 1800)])
+        self.assertEqual((trips[1]['from_lat'], trips[1]['from_lon'], trips[1]['energy']), (48.1, 2.1, 5.4))
+        first = self.api.trip_queries[0]
+        self.daemon.vehicles[VIN].trip_mileage = None
+        self.daemon.poll(self.daemon.vehicles[VIN])
+        self.assertLess(first, self.api.trip_queries[-1])  # un an la première fois, puis seulement les derniers jours
+
+    def test_charging_account(self):
+        portal = FakePortal(two_factor=True)
+        self.daemon.tick()
+        account = {'url': portal.url, 'user': 'moi', 'password': 'secret'}
+        self.assertEqual(self.daemon.handle(dict(account, action='evc_connect')), {'code': True, 'count': 0})
+        with self.assertRaisesRegex(psa.PsaError, 'refusé'):
+            self.daemon.handle({'action': 'evc_code', 'code': '999999'})
+        self.assertEqual(self.daemon.handle({'action': 'evc_code', 'code': '123456'}), {'code': False, 'count': 2})
+        self.assertEqual(self.daemon.handle({'action': 'ping'})['evcnet'], 'ok')
+        charges = [charge for message in self.api.messages if message['type'] == 'charges' for charge in message['charges']]
+        self.assertEqual(sorted(charge['id'] for charge in charges), ['evc:11', 'evc:13'])
+        # Après un redémarrage : session reprise ; une fois expirée, un seul message et aucune connexion
+        session = [message['session'] for message in self.api.messages if message['type'] == 'evc_session'][-1]
+        self.api.config['evcnet'] = dict(account, session=session)
+        other = self.start()
+        other.tick()
+        self.assertEqual(other.evcnet.state, 'ok')
+        portal.sessions.clear()
+        posts = len(portal.posts)
+        for _ in range(3):
+            other.next_evc = 0
+            other.tick()
+        alerts = [message for message in self.api.messages if message.get('scope') == 'evcnet' and message['expired']]
+        self.assertEqual((len(portal.posts), len(alerts)), (posts, 1))
 
     def test_bad_code(self):
         self.daemon.tick()
@@ -261,7 +296,7 @@ class DaemonTest(unittest.TestCase):
 
         self.assertEqual(ask(apikey='BAD', action='ping'), '')
         self.assertEqual(json.loads(ask(apikey='KEY', action='ping')),
-                         {'state': 'ok', 'result': {'account': False, 'remote': False, 'connected': False}})
+                         {'state': 'ok', 'result': {'account': False, 'remote': False, 'connected': False, 'evcnet': 'off'}})
         self.assertEqual(json.loads(ask(apikey='KEY', action='zzz'))['state'], 'error')
 
 

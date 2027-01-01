@@ -6,6 +6,7 @@
     <a href="#eqLink#" class="reportModeHidden">#name_display# <span class="object_name">#object_name#</span></a>
   </div>
   <div class="epTile">
+    <a class="epPhoto" href="index.php?v=d&m=epeugeot&p=panel&eq_id=#id#" title="{{Trajets et recharges}}"></a>
     <div class="epMain"><span class="epLevel"></span><span class="epRange"></span></div>
     <div class="epBar"><div class="epFill"></div><div class="epMark"></div></div>
     <div class="epState"></div>
@@ -17,6 +18,8 @@
   #divGraphInfo#
   <style>
     .epTile { min-width: 230px; padding: 4px 12px 8px; }
+    .epPhoto { display: block; text-align: center; }
+    .epPhoto img { max-width: 100%; max-height: 110px; }
     .epMain { display: flex; align-items: baseline; justify-content: space-between; }
     .epLevel { font-size: 30px; font-weight: bold; line-height: 1.2; }
     .epRange { font-size: 18px; }
@@ -130,6 +133,7 @@
         if (Number(value('doors_open')) > 0) chip('fa-door-open', value('doors_open') + ' {{ouvert(s)}}', true)
         if (on('precond')) chip('fa-fan', '{{Clim en marche}}', false)
         if (has('outside_temp')) chip('fa-thermometer-half', value('outside_temp') + ' °C', false)
+        if (has('at_home')) chip(on('at_home') ? 'fa-home' : 'fa-map-marker-alt', on('at_home') ? '{{À la maison}}' : '{{À}} ' + value('home_distance') + ' km', false)
         if (has('mileage')) chip('fa-road', Math.round(Number(value('mileage'))).toLocaleString() + ' km', false)
 
         find('.epButtons').textContent = ''
@@ -174,6 +178,15 @@
       find('.epLimit input').addEventListener('change', function() {
         execute('charge_limit_set', { slider: this.value })
       })
+
+      if (data.picture) {
+        var photo = document.createElement('img')
+        photo.alt = '{{Trajets et recharges}}'
+        photo.referrerPolicy = 'no-referrer'
+        photo.addEventListener('error', function() { photo.remove() })
+        photo.src = data.picture
+        find('.epPhoto').appendChild(photo)
+      }
 
       var refresh = find('.refresh')
       if ('#refresh_id#' != '') {

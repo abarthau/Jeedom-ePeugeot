@@ -29,6 +29,37 @@ try {
       config::save('country', init('country'), 'epeugeot');
       ajax::success(epeugeot::sync($result['vehicles']));
       break;
+    case 'evcInfo':
+      ajax::success(array(
+        'url' => config::byKey('evcUrl', 'epeugeot', ''),
+        'user' => config::byKey('evcUser', 'epeugeot', ''),
+        'card' => config::byKey('evcCard', 'epeugeot', ''),
+        'saved' => config::byKey('evcPassword', 'epeugeot', '') != '',
+      ));
+      break;
+    case 'evcConnect':
+      ajax::success(epeugeot::evcConnect(init('url'), init('user'), init('password'), init('card')));
+      break;
+    case 'evcCode':
+      ajax::success(epeugeot::request(array('action' => 'evc_code', 'code' => init('code')), 180));
+      break;
+    case 'evcSync':
+      ajax::success(epeugeot::request(array('action' => 'evc_sync'), 180));
+      break;
+    case 'evcForget':
+      epeugeot::evcForget();
+      ajax::success();
+      break;
+    case 'tariffs':
+      ajax::success(array('tariffs' => array_values(epeugeotHistory::tariffs()), 'public' => config::byKey('publicService', 'epeugeot', 'electromob'), 'home' => epeugeotHistory::home() !== null));
+      break;
+    case 'saveTariffs':
+      $count = epeugeotHistory::saveTariffs(json_decode(init('tariffs'), true) ?: array(), init('all') == 1);
+      if (array_key_exists(init('public'), epeugeotHistory::tariffs())) {
+        config::save('publicService', init('public'), 'epeugeot');
+      }
+      ajax::success($count);
+      break;
     case 'sync':
       $result = epeugeot::request(array('action' => 'vehicles'), 180);
       ajax::success(epeugeot::sync($result['vehicles']));

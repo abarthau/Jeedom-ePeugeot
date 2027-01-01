@@ -217,20 +217,25 @@ class Psa:
                     names.append(str(name))
         return names
 
-    def last_trip(self, vehicle_id, days=7):
-        since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%SZ')
-        params = {'timestamps': since + '/', 'distance': '0.1-'}
-        trips = []
-        for _ in range(5):  # la dernière page contient les trajets les plus récents
+    def trips(self, vehicle_id, since):
+        """Trajets terminés depuis une date, du plus ancien au plus récent."""
+        params = {'timestamps': since.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') + '/', 'distance': '0.1-'}
+        trips, tokens = {}, {None}
+        for _ in range(100):
             data = self.get(f'{API}/connectedcar/v4/user/vehicles/{vehicle_id}/trips', params=params, missing_ok=True) or {}
-            trips = (data.get('_embedded') or {}).get('trips') or trips
-            last = ((data.get('_links') or {}).get('last') or {}).get('href') or ''
-            page = re.search(r'pageToken=([^&]+)', last)
-            if not page or unquote(page.group(1)) == params.get('pageToken'):
+            for trip in (data.get('_embedded') or {}).get('trips') or []:
+                if trip.get('done') is not False:
+                    trips[str(trip.get('id') or trip.get('startedAt') or '')] = trip
+            links = data.get('_links') or {}
+            # Sans lien vers la page suivante, la dernière contient au moins les trajets les plus récents
+            following = next((page.group(1) for page in (re.search(r'pageToken=([^&]+)', (links.get(name) or {}).get('href') or '')
+                                                         for name in ('next', 'last')) if page), None)
+            token = unquote(following) if following else None
+            if token in tokens:
                 break
-            params['pageToken'] = unquote(page.group(1))
-        finished = [trip for trip in trips if trip.get('done') is not False]
-        return max(finished, key=lambda trip: str(trip.get('startedAt') or trip.get('createdAt') or ''), default=None)
+            tokens.add(token)
+            params['pageToken'] = token
+        return sorted(trips.values(), key=lambda trip: str(trip.get('startedAt') or trip.get('createdAt') or ''))
 
     # -- jeton des commandes à distance ---------------------------------------
 

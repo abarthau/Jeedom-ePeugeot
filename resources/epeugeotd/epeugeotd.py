@@ -22,11 +22,12 @@ import socketserver
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 
 import mapper
+from evcnet import EvcCode, EvcError, EvcNet
 from psa import Psa, PsaError
 from remote import Remote
 
@@ -38,6 +39,8 @@ SLOW_POLL = 6 * 3600     # entretien et alertes
 KEEPALIVE = 4 * 3600     # le jeton des commandes doit être renouvelé régulièrement pour rester valable
 RECONNECT = (10, 60, 120, 300, 900)
 WAKE_LIMIT = (6, 1200)   # 6 réveils par 20 minutes : au-delà, Peugeot refuse
+EVC_POLL = 3600          # recharges du portail EVC-net ; garde aussi sa session ouverte
+TRIP_HISTORY = 365       # jours de trajets demandés la première fois
 LIMIT_RETRY = 900        # nouvel essai d'arrêt de charge si la limite reste dépassée
 
 
@@ -80,6 +83,7 @@ class Vehicle:
         self.next_poll = 0
         self.next_slow = 0
         self.trip_mileage = None
+        self.trips_since = None
         self.last_wake = 0
         self.limit_sent = 0
 
@@ -108,6 +112,10 @@ class Daemon:
         self.next_connect = 0
         self.next_keepalive = time.time() + KEEPALIVE
         self.auth_state = {}
+        self.evcnet = EvcNet(self.evc_changed)
+        self.evc_dirty = False
+        self.evc_reported = None
+        self.next_evc = 0
 
     # -- configuration et session --------------------------------------------
 
@@ -138,10 +146,12 @@ class Daemon:
                 vehicle = self.vehicles.get(item['vin']) or Vehicle(item['vin'])
                 vehicle.id = item['id']
                 vehicle.charge_limit = int(item.get('charge_limit') or 100)
+                vehicle.trips_since = vehicle.trips_since or item.get('trips_since')
                 vehicle.next_poll = 0
                 vehicles[vehicle.vin] = vehicle
             self.vehicles = vehicles
         self.remote.watch(list(vehicles))
+        self.evcnet.configure(config.get('evcnet'))
         self.auth_state = {}
         LOG.info('Configuration lue : %d véhicule(s), lecture toutes les %d s', len(vehicles), self.poll_interval)
         return True
@@ -177,6 +187,7 @@ class Daemon:
         if self.session_dirty:
             self.save_session()
         self.report_auth()
+        self.read_charges()
         if not self.api.logged_in:
             return
         now = time.time()
@@ -247,7 +258,9 @@ class Daemon:
         mileage = values.get('mileage')
         if not values.get('ignition') and not values.get('moving') and (mileage or 0) != vehicle.trip_mileage:
             try:
-                result.update(mapper.map_trip(self.api.last_trip(vehicle.id) or {}))
+                trips = self.read_trips(vehicle)
+                if trips:
+                    result.update(mapper.map_trip(trips[-1]))
                 vehicle.trip_mileage = mileage or 0
             except (PsaError, ValueError, TypeError, KeyError) as e:
                 LOG.info('Trajets non lus : %s', e)
@@ -260,6 +273,75 @@ class Daemon:
                 except (PsaError, ValueError, TypeError, AttributeError) as e:
                     LOG.info('%s non lu : %s', name, e)
         return result
+
+    def read_trips(self, vehicle):
+        """Lit les trajets récents et les transmet à l'historique de Jeedom."""
+        now = datetime.now(timezone.utc)
+        week = now - timedelta(days=7)
+        since = datetime.fromtimestamp(vehicle.trips_since, timezone.utc) - timedelta(days=1) if vehicle.trips_since \
+            else now - timedelta(days=TRIP_HISTORY)
+        try:
+            trips = self.api.trips(vehicle.id, min(since, week))
+        except PsaError:
+            if vehicle.trips_since:
+                raise
+            trips = self.api.trips(vehicle.id, week)  # période trop longue pour certains comptes
+        records = [record for record in map(mapper.map_trip_record, trips) if record]
+        LOG.debug('Trajets de %s : %d', mask(vehicle.vin), len(records))
+        for index in range(0, len(records), 100):
+            if self.jeedom.post({'type': 'trips', 'vin': vehicle.vin, 'trips': records[index:index + 100]}) is None:
+                return trips
+        if records:
+            vehicle.trips_since = records[-1]['start']
+        return trips
+
+    # -- recharges EVC-net -------------------------------------------------------
+
+    def evc_changed(self):
+        self.evc_dirty = True
+
+    def evc_save(self):
+        if self.evc_dirty and self.jeedom.post({'type': 'evc_session', 'session': self.evcnet.session()}) is not None:
+            self.evc_dirty = False
+
+    def read_charges(self, force=False):
+        """Recharges facturées. Retourne leur nombre."""
+        if self.evcnet.state == 'off' or (not force and (time.time() < self.next_evc or self.evcnet.state != 'ok')):
+            return 0
+        self.next_evc = time.time() + EVC_POLL
+        count = 0
+        try:
+            charges = self.evcnet.charges()
+            for index in range(0, len(charges), 100):
+                self.jeedom.post({'type': 'charges', 'charges': charges[index:index + 100]})
+            count = len(charges)
+            LOG.info('Portail de recharge : %d recharge(s) lue(s)', count)
+        except EvcError as e:
+            LOG.warning('%s', e)
+            if force:
+                raise PsaError(str(e)) from e
+        finally:
+            self.evc_save()
+            expired = self.evcnet.state in ('code', 'login')
+            if expired != self.evc_reported:
+                # Message dans Jeedom : sans nouvelle connexion, les coûts ne seraient plus à jour
+                if self.jeedom.post({'type': 'auth', 'scope': 'evcnet', 'ok': not expired, 'expired': expired and not force}) is not None:
+                    self.evc_reported = expired
+        return count
+
+    def evc_login(self, action, *args):
+        """Connexion demandée depuis la page de configuration."""
+        try:
+            action(*args)
+        except EvcCode as e:
+            if action == self.evcnet.verify:
+                raise PsaError(str(e)) from e
+            return {'code': True, 'count': 0}
+        except EvcError as e:
+            raise PsaError(str(e)) from e
+        finally:
+            self.evc_save()
+        return {'code': False, 'count': self.read_charges(force=True)}
 
     def send_values(self, vehicle, values):
         vehicle.values.update(values)
@@ -386,7 +468,7 @@ class Daemon:
         action = request.get('action')
         if action == 'ping':
             return {'account': self.api.logged_in, 'remote': self.api.remote_enabled,
-                    'connected': self.remote.connected}
+                    'connected': self.remote.connected, 'evcnet': self.evcnet.state}
         if action == 'reload':
             self.reload_wanted = True
             self.wakeup.set()
@@ -395,6 +477,14 @@ class Daemon:
             return {'url': self.api.auth_url(request.get('country') or self.country)}
         if not self.session_loaded:
             raise PsaError('Le démon termine son démarrage : réessayez dans un instant')
+        if action == 'evc_connect':
+            self.evcnet.configure(None)  # oublie l'ancienne session
+            self.evcnet.configure(request)
+            return self.evc_login(self.evcnet.login)
+        if action == 'evc_code':
+            return self.evc_login(self.evcnet.verify, str(request.get('code') or ''))
+        if action == 'evc_sync':
+            return {'count': self.read_charges(force=True)}
         if action == 'login':
             self.api.login(request.get('country') or self.country, request.get('code') or '')
             self.remote.close()

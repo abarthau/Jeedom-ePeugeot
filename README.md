@@ -18,7 +18,9 @@
 - **Informations** : batterie, autonomie, charge, énergie et santé de la batterie, position, portes, kilométrage, température extérieure, batterie 12 V, dernier trajet, entretien, alertes.
 - **Commandes** : charge, heure de charge, limite de charge en %, climatisation, verrouillage, feux, klaxon, réveil du véhicule.
 - **Temps réel** : verrouillage, portes, branchement, charge et climatisation sont mis à jour dès que Peugeot les transmet.
-- **Tuile dédiée** : niveau, état de la charge, boutons et limite de charge.
+- **Trajets et recharges** : carte, historique, bilans mensuels et coût aux 100 km.
+- **Coût des recharges** : domicile avec heures creuses, services publics, relevé automatique des comptes EVC-net (Electro-Mob...) et import CSV.
+- **Tuile dédiée** : photo, niveau, état de la charge, boutons et limite de charge.
 
 Seules les informations réellement fournies par le véhicule sont créées.
 
@@ -55,7 +57,11 @@ python -m unittest discover tests
 php tests/run.php
 ```
 
+Les tests PHP demandent l'extension `pdo_sqlite`.
+
 ## Licence et mentions
 
 GPL v3. Projet indépendant, sans lien avec Peugeot ni Stellantis, dont les marques leur appartiennent.
 Le protocole est repris de deux projets libres : [psa_car_controller](https://github.com/flobz/psa_car_controller) (GPL v3), notamment pour les codes OTP, et [homeassistant-stellantis-vehicles](https://github.com/andreadegiovine/homeassistant-stellantis-vehicles) (MIT), notamment pour les paramètres de l'application par pays (`peugeot_apps.json`).
+La lecture des portails EVC-net s'appuie sur [ha-evcnet](https://github.com/bgoncal/ha-evcnet) et [homeassistant-evcnet](https://github.com/Platzii/homeassistant-evcnet) (MIT). Plusieurs idées du panneau viennent de psa_car_controller et de [plugin_peugeotcars](https://github.com/lelas33/plugin_peugeotcars).
+La carte utilise [Leaflet](https://leafletjs.com) 1.7.1 (BSD 2 clauses) et les données d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).

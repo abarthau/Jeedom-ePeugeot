@@ -1,0 +1,74 @@
+<?php
+/* This file is part of the Jeedom plugin epeugeot.
+ * Licensed under the GNU General Public License v3 or later.
+ *
+ * Données du panneau : lecture selon les droits sur l'équipement, corrections réservées aux administrateurs.
+ */
+
+try {
+  require_once dirname(__FILE__) . '/../../../../core/php/core.inc.php';
+  include_file('core', 'authentification', 'php');
+
+  if (!isConnect()) {
+    throw new Exception(__('401 - Accès non autorisé', __FILE__));
+  }
+
+  ajax::init();
+
+  $eqLogic = eqLogic::byId(init('id'));
+  if (!is_object($eqLogic) || $eqLogic->getEqType_name() != 'epeugeot' || !$eqLogic->hasRight('r')) {
+    throw new Exception(__('Véhicule introuvable', __FILE__));
+  }
+  $id = $eqLogic->getId();
+
+  if (init('action') == 'data') {
+    $from = strtotime(init('from') . ' 00:00:00');
+    $to = strtotime(init('to') . ' 00:00:00 +1 day');
+    if ($from === false || $to === false || $from >= $to) {
+      throw new Exception(__('Période incorrecte', __FILE__));
+    }
+    $tariffs = array();
+    foreach (epeugeotHistory::tariffs() as $tariff) {
+      $tariffs[$tariff['id']] = $tariff['name'];
+    }
+    ajax::success(array(
+      'trips' => epeugeotHistory::trips($id, $from, $to),
+      'charges' => epeugeotHistory::charges($id, $from, $to),
+      'points' => epeugeotHistory::points($id, $from, $to),
+      'months' => epeugeotHistory::months($id),
+      'home' => epeugeotHistory::home(),
+      'services' => $tariffs,
+    ));
+  }
+
+  if (!isConnect('admin')) {
+    throw new Exception(__('401 - Accès non autorisé', __FILE__));
+  }
+
+  if (init('action') == 'edit') {
+    $changes = array();
+    foreach (array('service', 'cost', 'hidden') as $key) {
+      if (isset($_POST[$key])) {
+        $changes[$key] = $_POST[$key];
+      }
+    }
+    epeugeotHistory::editCharge($id, intval(init('charge')), $changes);
+    $eqLogic->storeValues(epeugeotHistory::totals($id));
+    ajax::success();
+  }
+
+  if (init('action') == 'import') {
+    $service = init('service');
+    if (!array_key_exists($service, epeugeotHistory::tariffs())) {
+      throw new Exception(__('Service inconnu', __FILE__));
+    }
+    $rows = epeugeotHistory::parseCsv(isset($_POST['csv']) ? (string) $_POST['csv'] : '', $service);
+    $result = epeugeotHistory::importCharges($eqLogic, $rows, $service);
+    $eqLogic->storeValues(epeugeotHistory::totals($id));
+    ajax::success($result);
+  }
+
+  throw new Exception(__('Aucune méthode correspondante à', __FILE__) . ' : ' . init('action'));
+} catch (Exception $e) {
+  ajax::error(displayException($e), $e->getCode());
+}

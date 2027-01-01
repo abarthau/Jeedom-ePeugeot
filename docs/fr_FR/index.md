@@ -34,6 +34,44 @@ Trop de codes PIN erronés bloquent le compte. Le nombre d'appareils associés e
 | Intervalle de lecture | 300 s par défaut. En charge, en route ou en climatisation, la lecture passe à 120 s au plus. |
 | Réveil pendant la charge | Demande des valeurs fraîches au véhicule toutes les 15 min pendant la charge. 0 pour désactiver. |
 
+| Rayon du domicile | 200 m par défaut autour de la position de Jeedom (**Réglages → Système → Configuration → Informations**). Une recharge dans ce rayon prend le tarif du domicile. |
+| Pertes en charge lente | 10 % par défaut : le compteur délivre plus que ce que la batterie reçoit. |
+| Enregistrer les positions | Nécessaire au tracé des trajets. |
+| Conserver l'historique | En mois. Vide : toujours. |
+
+## Trajets et recharges
+
+Le panneau affiche la carte des trajets, la liste des trajets et des recharges, et les bilans mensuels. Ouvrez-le depuis la page du plugin (**Trajets et recharges**) ou en cliquant sur la photo de la tuile. Pour l'avoir aussi dans le menu **Accueil**, cochez **Afficher le panneau desktop** dans la configuration du plugin.
+
+- **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.
+- **Tracé** : il relie le départ, l'arrivée et les positions relevées entre les deux par des lignes droites. Il ne suit donc pas exactement les routes.
+- **Fond de carte** : il vient d'OpenStreetMap. Votre navigateur lui demande les images de la zone affichée, ce qui lui révèle cette zone. Aucune autre donnée ne lui est envoyée.
+- **Recharges** : elles sont repérées à partir de l'état du véhicule. Celles faites avant la version 1.1 n'apparaissent que si votre service de recharge les fournit.
+
+### Coût des recharges
+
+| Mention | Signification |
+|---|---|
+| facturé | Prix donné par le service de recharge. |
+| estimé | Énergie multipliée par votre tarif. « ≈ » signale une énergie calculée depuis la batterie. |
+| saisi | Prix corrigé à la main. Il n'est plus modifié. Videz la case pour revenir à l'estimation. |
+
+Le plugin ne connaît aucun prix : recopiez ceux de vos contrats dans la partie **Tarifs de recharge** de la configuration. Les heures creuses s'écrivent `22:30-06:30, 12:00-14:00`.
+
+L'énergie estimée dépend de la **capacité utile** de la batterie. Si la valeur annoncée par Peugeot est absente ou fausse, saisissez-la dans la page de l'équipement.
+
+### Compte de recharge EVC-net (Electro-Mob, 50five...)
+
+Si le site de votre carte se termine par `evc-net.com`, le plugin peut relever vos recharges une fois par heure. Dans la configuration, saisissez l'adresse du site, l'identifiant et le mot de passe, puis cliquez sur **Connecter**. Si le site envoie un code par e-mail, saisissez-le dans la case qui apparaît.
+
+- Chaque recharge relevée complète celle que le véhicule a signalée au même moment. Sans correspondance, elle est ajoutée.
+- EVC-net n'a pas d'API publique : le plugin lit le site comme un navigateur. Une évolution du site peut interrompre la lecture.
+- Quand la session d'un compte protégé par un code expire, Jeedom affiche un message et attend que vous vous reconnectiez.
+
+### Autres services
+
+Exportez vos recharges en CSV depuis le site du service, puis ajoutez le fichier sous la liste des recharges. Il doit contenir au moins une colonne de date et une colonne d'énergie en kWh.
+
 ## Commandes
 
 Les informations apparaissent à la première valeur reçue : un véhicule qui n'a pas une donnée n'a pas la commande. Certaines sont masquées par défaut.
@@ -62,6 +100,8 @@ Véhicule arrêté, les données peuvent dater de plusieurs heures. Un scénario
 ## Sécurité
 
 - Les jetons Peugeot et le code PIN sont conservés chiffrés dans la base Jeedom. Ils figurent donc dans vos sauvegardes.
+- L'historique des positions et le mot de passe du compte de recharge (chiffré) sont aussi dans la base Jeedom et ses sauvegardes.
+- Toute personne qui a accès à l'équipement voit ses trajets dans le panneau.
 - Toute personne qui peut exécuter les commandes de l'équipement peut **déverrouiller le véhicule**. Limitez les droits dans Jeedom, ou désactivez la commande en la masquant dans la tuile et en réservant l'équipement aux administrateurs.
 - Évitez d'utiliser **Déverrouiller** dans un scénario : la confirmation n'y est pas demandée.
 
@@ -76,5 +116,8 @@ Véhicule arrêté, les données peuvent dater de plusieurs heures. Un scénario
 | Service non compris dans l'abonnement | La commande demande un service absent de votre contrat. |
 | Le véhicule n'a pas répondu | Véhicule hors réseau ou en veille profonde. Peugeot coupe la connexion sans trajet de plus de 15 minutes depuis 7 jours. |
 | Données anciennes ou position absente | Vérifiez que le mode privé du véhicule n'est pas activé. |
+| Identifiant ou mot de passe refusé par le portail | Vérifiez-les sur le site de la carte, puis recliquez sur **Connecter**. Le plugin ne réessaie pas seul, pour ne pas bloquer le compte. |
+| 0 recharge relevée | Passez le log en Debug et cliquez sur **Relever** : il indique le nombre de cartes et de bornes trouvées. En attendant, utilisez l'import CSV. |
+| Recharge sans coût | Renseignez le tarif du service, et la capacité utile si l'énergie manque aussi. |
 
 Le log **epeugeotd**, en niveau Debug, détaille les échanges. Il ne contient ni jeton ni position.

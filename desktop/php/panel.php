@@ -1,0 +1,118 @@
+<?php
+if (!isConnect()) {
+  throw new Exception('{{401 - Accès non autorisé}}');
+}
+$eqLogics = array_values(array_filter(eqLogic::byType('epeugeot', true), function ($_eqLogic) {
+  return $_eqLogic->hasRight('r');
+}));
+$isAdmin = isConnect('admin');
+include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
+?>
+<style>
+  #ep_panel { --ep-1: #257de0; --ep-2: #f47230; --ep-line: rgba(128, 128, 128, .3); padding: 10px 15px 30px; }
+  body[data-theme*="Dark"] #ep_panel { --ep-1: #338ced; --ep-2: #e76624; }
+  #ep_panel .epFilters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  #ep_panel .epFilters select, #ep_panel .epFilters input { width: auto; display: inline-block; }
+  #ep_panel .epTiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  #ep_panel .epCard { border: 1px solid var(--ep-line); border-radius: 8px; padding: 10px 14px; }
+  #ep_panel .epCard b { display: block; font-size: 24px; line-height: 1.3; }
+  #ep_panel .epCard small { opacity: .75; }
+  #ep_panel .epSplit { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
+  #ep_panel .epSplit > * { min-width: 0; }
+  #ep_map { height: 460px; border-radius: 8px; z-index: 0; background: rgba(128, 128, 128, .15); }
+  #ep_panel .epScroll { max-height: 460px; overflow: auto; }
+  #ep_panel table { width: 100%; margin: 0; }
+  #ep_panel th, #ep_panel td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--ep-line); white-space: nowrap; }
+  #ep_panel td.epNum, #ep_panel th.epNum { text-align: right; font-variant-numeric: tabular-nums; }
+  #ep_panel td.epPlace { white-space: normal; min-width: 130px; }
+  #ep_trips tr { cursor: pointer; }
+  #ep_trips tr.epOn { background: rgba(37, 125, 224, .18); }
+  #ep_panel h4 { margin: 22px 0 8px; }
+  #ep_panel .epCharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  #ep_panel .epPlot { display: flex; align-items: flex-end; height: 170px; margin-top: 8px; border-bottom: 1px solid var(--ep-line); }
+  #ep_panel .epCol { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+  #ep_panel .epCol:hover { background: rgba(128, 128, 128, .12); }
+  #ep_panel .epBarV { width: 60%; max-width: 24px; }
+  #ep_panel .epBarV.epTop { border-radius: 4px 4px 0 0; }
+  #ep_panel .epCol span { font-size: 11px; }
+  #ep_panel .epAxis { display: flex; font-size: 11px; opacity: .75; }
+  #ep_panel .epAxis span { flex: 1; text-align: center; }
+  #ep_panel .epKey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; }
+  #ep_panel .epKind { opacity: .75; font-size: 11px; }
+  #ep_panel .epEmpty { padding: 14px; opacity: .75; white-space: normal; }
+  #ep_panel td input, #ep_panel td select { height: 26px; padding: 2px 4px; }
+  #ep_panel td input { width: 76px; text-align: right; display: inline-block; }
+  @media (max-width: 1000px) { #ep_panel .epSplit { grid-template-columns: 1fr; } }
+</style>
+<div id="ep_panel" data-admin="<?php echo $isAdmin ? 1 : 0; ?>">
+  <?php if (count($eqLogics) == 0) { ?>
+    <div class="epEmpty">{{Aucun véhicule actif.}}</div>
+  <?php } else { ?>
+    <div class="epFilters">
+      <select class="form-control" id="ep_vehicle" aria-label="{{Véhicule}}" <?php echo count($eqLogics) == 1 ? 'style="display:none;"' : ''; ?>>
+        <?php
+        foreach ($eqLogics as $eqLogic) {
+          $selected = init('eq_id') == $eqLogic->getId() ? ' selected' : '';
+          echo '<option value="' . $eqLogic->getId() . '"' . $selected . '>' . htmlspecialchars($eqLogic->getName(), ENT_QUOTES) . '</option>';
+        }
+        ?>
+      </select>
+      <select class="form-control" id="ep_period" aria-label="{{Période}}">
+        <option value="7">{{7 derniers jours}}</option>
+        <option value="30" selected>{{30 derniers jours}}</option>
+        <option value="month">{{Ce mois}}</option>
+        <option value="previous">{{Mois dernier}}</option>
+        <option value="year">{{Cette année}}</option>
+        <option value="custom">{{Dates au choix}}</option>
+      </select>
+      <input type="date" class="form-control" id="ep_from" aria-label="{{Du}}">
+      <input type="date" class="form-control" id="ep_to" aria-label="{{Au}}">
+    </div>
+    <div class="epTiles" id="ep_tiles"></div>
+    <div class="epSplit">
+      <div id="ep_map"></div>
+      <div class="epScroll">
+        <table>
+          <thead><tr><th>{{Trajet}}</th><th class="epNum">{{Durée}}</th><th class="epNum">km</th><th class="epNum">kWh/100</th></tr></thead>
+          <tbody id="ep_trips"></tbody>
+        </table>
+      </div>
+    </div>
+    <h4><i class="fas fa-charging-station"></i> {{Recharges}}</h4>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>{{Début}}</th><th class="epNum">{{Durée}}</th><th>{{Service}}</th><th>{{Lieu}}</th><th class="epNum">{{Batterie}}</th><th class="epNum">kWh</th><th class="epNum">{{Coût}}</th><th></th></tr></thead>
+        <tbody id="ep_charges"></tbody>
+      </table>
+    </div>
+    <?php if ($isAdmin) { ?>
+      <div class="epFilters" style="margin-top:10px;">
+        <span>{{Ajouter les recharges d'un fichier CSV :}}</span>
+        <select class="form-control" id="ep_csvService" aria-label="{{Service}}"></select>
+        <input type="file" id="ep_csv" accept=".csv,text/csv" aria-label="{{Fichier CSV}}">
+      </div>
+    <?php } ?>
+    <h4><i class="fas fa-chart-bar"></i> {{Douze derniers mois}}</h4>
+    <div class="epCharts">
+      <div class="epCard"><span>{{Distance (km)}}</span>
+        <div class="epPlot" id="ep_distance"></div>
+        <div class="epAxis"></div>
+      </div>
+      <div class="epCard"><span>{{Coût des recharges (€)}}</span>
+        <span class="epKey" style="background:var(--ep-1);"></span>{{Domicile}}<span class="epKey" style="background:var(--ep-2);"></span>{{Extérieur}}
+        <div class="epPlot" id="ep_cost"></div>
+        <div class="epAxis"></div>
+      </div>
+    </div>
+    <div style="overflow-x:auto;margin-top:10px;">
+      <table>
+        <thead><tr><th>{{Mois}}</th><th class="epNum">km</th><th class="epNum">{{kWh utilisés}}</th><th class="epNum">kWh/100</th><th class="epNum">{{kWh rechargés}}</th><th class="epNum">{{Domicile}}</th><th class="epNum">{{Extérieur}}</th><th class="epNum">{{Total}}</th><th class="epNum">€/100 km</th></tr></thead>
+        <tbody id="ep_months"></tbody>
+      </table>
+    </div>
+  <?php } ?>
+</div>
+<?php
+include_file('3rdparty', 'leaflet/leaflet', 'js', 'epeugeot');
+include_file('desktop', 'panel', 'js', 'epeugeot');
+?>

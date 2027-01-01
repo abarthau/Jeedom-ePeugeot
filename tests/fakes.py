@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import os
 import socket
 import struct
@@ -151,6 +152,7 @@ class FakeApi:
         self.grants = []
         self.otp_check = None
         self.calls = []
+        self.trip_queries = []
         self.messages = []         # messages reçus par Jeedom
         self.config = {}
         self.jeedom_down = False
@@ -222,8 +224,9 @@ class FakeApi:
         if path.endswith('/status'):
             return (200, self.status) if self.status else (404, {'code': 40400})
         if path.endswith('/trips'):
+            self.trip_queries.append(query.get('timestamps'))
             old = {'id': '1', 'distance': 3, 'duration': 600, 'startedAt': '2026-12-30T08:00:00Z'}
-            new = {'id': '2', 'distance': 30.04, 'duration': 1800, 'startedAt': '2026-12-31T08:00:00Z', 'done': True,
+            new = {'id': '2', 'startPosition': {'geometry': {'coordinates': [2.1, 48.1]}}, 'distance': 30.04, 'duration': 1800, 'startedAt': '2026-12-31T08:00:00Z', 'done': True,
                    'energyConsumptions': [{'type': 'Electric', 'consumption': 5400, 'avgConsumption': 18000}]}
             if query.get('pageToken') == 'p/2':
                 return 200, {'_embedded': {'trips': [new]}, '_links': {'last': {'href': 'x?pageToken=p%2F2'}}}
@@ -241,6 +244,99 @@ class FakeApi:
             if message['type'] == 'update':
                 result.update(message['values'])
         return result
+
+
+class FakePortal:
+    """Portail EVC-net : session par cookie, code par e-mail, redirections vers l'autre protocole."""
+
+    PAGE = ("<form method='POST'><input type='hidden' name='_token' value='T1'><input name='emailField'>"
+            "<input name='passwordField' type='password'></form>")
+    CODE = ("<form method='POST' action='/2fa_check'><input type='hidden' name='_token' value='T2'>"
+            "<input name='_auth_code' autocomplete='one-time-code'><input type='checkbox' name='trust_device' value='1'>"
+            "<button type='submit' name='VerifyOtp' value='Verify'></button></form>")
+    CARDS = ("<table><tr><th>Card</th></tr><tr><td>FR-EMO-C123</td><td><a href='/Cards/DeactivateCard/501'>x</a></td></tr>"
+             "<tr><td>FR-EMO-C999</td><td><a href='/Cards/DeactivateCard/502'>x</a></td></tr></table>")
+
+    def __init__(self, two_factor=False, spots=()):
+        self.two_factor, self.spots = two_factor, list(spots)
+        self.sessions, self.posts, self.queries = {}, [], []
+        self.evil = False
+        self.no_overview = False
+        self.rows = {'501': [self.row(11, 20.5, 8.2, 'FR-EMO-C123'), dict(self.row(12, 3, 1, 'FR-EMO-C123'), ENDDATE_ISO=None)],
+                     '502': [self.row(13, 7, None, 'FR-EMO-C999')]}
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, code, body='', location=None, cookie=None):
+                self.send_response(code)
+                if location:
+                    self.send_header('Location', location)
+                if cookie:
+                    self.send_header('Set-Cookie', f'PHPSESSID={cookie}; path=/')
+                self.send_header('Content-Length', str(len(body.encode())))
+                self.end_headers()
+                self.wfile.write(body.encode())
+
+            def handle_any(self):
+                body = self.rfile.read(int(self.headers.get('Content-Length') or 0)).decode()
+                url = urlparse(self.path)
+                fake.route(self, url.path, {k: v[0] for k, v in parse_qs(url.query).items()}, body)
+
+            do_GET = do_POST = handle_any
+
+        self.server = serve(Handler)
+        self.url = f'http://127.0.0.1:{self.server.server_port}'
+
+    @staticmethod
+    def row(idx, kwh, price, card):
+        return {'IDX': idx, 'EVENTDATE_ISO': '2026-12-20T10:00:00Z', 'ENDDATE_ISO': '2026-12-20T12:00:00Z', 'EXTERNALID': card,
+                'SPOT_FULL_NAME': 'Borne du marché', 'ENERGY_CONSUMED_KWH': kwh, 'CUSTOMER_PRICE': 1,
+                'CUSTOMER_PRICE_INCL_VAT': price, 'CURRENCY': 'EUR', 'HOME_CHARGING': False}
+
+    def route(self, http, path, query, body):
+        # Comme le vrai portail, l'adresse renvoyée change de protocole : la suivre telle quelle échouerait
+        base = self.url.replace('http:', 'https:')
+        cookie = (http.headers.get('Cookie') or '').partition('PHPSESSID=')[2].split(';')[0]
+        state = self.sessions.get(cookie)
+        fields = dict(re.findall(r'name="(\w+)"\r\n\r\n(.*?)\r\n--', body, re.S))
+        if http.command == 'POST':
+            self.posts.append((path, fields))
+        if path == '/Login/Login' and http.command == 'POST':
+            if fields.get('passwordField') != 'secret' or fields.get('_token') != 'T1':
+                return http.reply(302, location=base + '/Login/Login')
+            new = f's{len(self.posts)}'
+            self.sessions[new] = 'code' if self.two_factor else 'ok'
+            target = 'https://evil.test/' if self.evil else base + ('/2fa' if self.two_factor else '/Overview')
+            return http.reply(302, location=target, cookie=new)
+        if path == '/Login/Login':
+            return http.reply(200, self.PAGE, cookie=None if cookie else 'anonyme')
+        if path == '/2fa_check' and state == 'code':
+            if fields.get('_auth_code') != '123456' or fields.get('_token') != 'T2':
+                return http.reply(302, location=base + '/2fa')
+            self.sessions[cookie] = 'ok'
+            return http.reply(302, location=base + '/Overview')
+        if path == '/2fa':
+            return http.reply(200, self.CODE)
+        if path == '/api/ajax':
+            return http.reply(200, json.dumps(self.ajax(json.loads(query['requests'])) if state == 'ok' else []))
+        if state != 'ok':
+            return http.reply(302, location=base + '/Login/Login')
+        return http.reply(200, self.CARDS if path == '/Cards/List' else 'ok')
+
+    def ajax(self, calls):
+        answers = []
+        if self.no_overview and any(call['method'] == 'networkOverview' for call in calls.values()):
+            return []
+        for call in calls.values():
+            if call['method'] == 'networkOverview':
+                answers.append([{'IDX': spot} for spot in self.spots])
+                continue
+            self.queries.append(call['params'])
+            answers.append(self.rows.get(call['params']['cardId'], []))
+        return answers
 
 
 class FakeBroker:

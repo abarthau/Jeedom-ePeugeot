@@ -22,6 +22,11 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				<br>
 				<span>{{Synchroniser}}</span>
 			</div>
+			<a class="cursor logoSecondary" href="index.php?v=d&m=epeugeot&p=panel">
+				<i class="fas fa-route"></i>
+				<br>
+				<span>{{Trajets et recharges}}</span>
+			</a>
 			<div class="cursor eqLogicAction logoSecondary" data-action="gotoPluginConf">
 				<i class="fas fa-wrench"></i>
 				<br>
@@ -166,9 +171,18 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								</div>
 							</div>
 							<div class="form-group">
+								<label class="col-sm-4 control-label">{{Capacité utile (kWh)}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Sert à estimer l'énergie des recharges. Vide : valeur annoncée par Peugeot.}}"></i></sup>
+								</label>
+								<div class="col-sm-3">
+									<input type="text" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="batteryCapacity">
+								</div>
+							</div>
+							<div class="form-group">
 								<label class="col-sm-4 control-label">{{Tuile}}</label>
 								<div class="col-sm-8">
 									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="widgetStandard">{{Utiliser la tuile standard de Jeedom}}</label>
+									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="hidePicture">{{Masquer la photo}}</label>
 								</div>
 							</div>
 							<div class="form-group">

@@ -49,7 +49,7 @@ $limit = $car->getCmd('action', 'charge_limit_set');
 $limit->execute(array('slider' => 80));
 check('limite enregistrée', $car->getCmd('info', 'charge_limit')->execCmd() == 80);
 $config = epeugeot::daemonConfig();
-check('limite transmise au démon', $config['vehicles'] == array(array('vin' => 'VINTEST0000001234', 'id' => 'api1', 'charge_limit' => 80)));
+check('limite transmise au démon', $config['vehicles'] == array(array('vin' => 'VINTEST0000001234', 'id' => 'api1', 'charge_limit' => 80, 'trips_since' => null)));
 check('session absente', $config['session'] === null);
 epeugeot::handleMessage(array('type' => 'session', 'session' => array('access_token' => 'é')));
 $config = epeugeot::daemonConfig();
@@ -64,9 +64,12 @@ epeugeot::handleMessage(array('type' => 'auth', 'scope' => 'remote', 'ok' => tru
 check('message retiré', count(message::$all) == 0);
 check('aucun jeton dans les logs', strpos(implode("\n", log::$lines), 'é"') === false);
 
+require __DIR__ . '/history.php';
+
 // Tuile
 $html = $car->toHtml();
 check('tuile : textes sans accolades', strpos($html, '{{') === false && strpos($html, 'Données du') !== false);
+check('tuile : photo et panneau', strpos($html, 'example.test') !== false && strpos($html, 'p=panel&eq_id=' . $car->getId()) !== false);
 check('tuile : texte hostile neutralisé', substr_count($html, '</script>') == 1);
 check('tuile : aucun repère oublié', !preg_match('/#(ep_data|uid|id|width|refresh_id)#/', $html));
 $car->setConfiguration('widgetStandard', 1);

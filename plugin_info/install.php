@@ -4,9 +4,11 @@
  */
 
 require_once dirname(__FILE__) . '/../../../core/php/core.inc.php';
+require_once dirname(__FILE__) . '/../core/class/epeugeot.class.php';
 
 function epeugeot_install() {
-  foreach (array('country' => 'FR', 'poll' => 300, 'wake' => 15, 'socketport' => 55137) as $key => $value) {
+  epeugeotHistory::createTables();
+  foreach (array('country' => 'FR', 'poll' => 300, 'wake' => 15, 'socketport' => 55137, 'recordPosition' => 1, 'homeRadius' => 200, 'chargeLoss' => 10) as $key => $value) {
     if (config::byKey($key, 'epeugeot') === '') {
       config::save($key, $value, 'epeugeot');
     }
@@ -21,5 +23,8 @@ function epeugeot_update() {
 }
 
 function epeugeot_remove() {
-  config::remove('session', 'epeugeot');
+  foreach (array('session', 'evcPassword', 'evcSession') as $key) {
+    config::remove($key, 'epeugeot');
+  }
+  epeugeotHistory::dropTables();
 }

@@ -4,10 +4,11 @@
  */
 
 require_once __DIR__ . '/../../../../core/php/core.inc.php';
+require_once __DIR__ . '/epeugeotHistory.class.php';
 
 class epeugeot extends eqLogic {
   /** Jetons Peugeot et activation des commandes : chiffrés en base par Jeedom */
-  public static $_encryptConfigKey = array('session');
+  public static $_encryptConfigKey = array('session', 'evcPassword', 'evcSession');
 
   /** Jeedom autorise la personnalisation de la tuile */
   public static $_widgetPossibility = array('custom' => true);
@@ -164,6 +165,7 @@ class epeugeot extends eqLogic {
           'vin' => $eqLogic->getLogicalId(),
           'id' => $eqLogic->getConfiguration('apiId'),
           'charge_limit' => $eqLogic->chargeLimit(),
+          'trips_since' => epeugeotHistory::lastTrip($eqLogic->getId()),
         );
       }
     }
@@ -173,7 +175,68 @@ class epeugeot extends eqLogic {
       'poll' => intval(config::byKey('poll', __CLASS__, 300)),
       'wake' => intval(config::byKey('wake', __CLASS__, 15)),
       'vehicles' => $vehicles,
+      'evcnet' => self::evcConfig(),
     );
+  }
+
+  /* --------------------------- Compte de recharge EVC-net --------------------------- */
+
+  private static function evcConfig() {
+    $session = config::byKey('evcSession', __CLASS__, '');
+    return array(
+      'url' => config::byKey('evcUrl', __CLASS__, ''),
+      'user' => config::byKey('evcUser', __CLASS__, ''),
+      'password' => config::byKey('evcPassword', __CLASS__, ''),
+      'card' => config::byKey('evcCard', __CLASS__, ''),
+      'session' => is_string($session) ? json_decode($session, true) : $session,
+    );
+  }
+
+  /** Le mot de passe ne part que vers un portail EVC-net, en connexion chiffrée. */
+  public static function evcUrl($_text) {
+    $host = strtolower(trim(preg_replace('#^https?://#i', '', trim($_text))));
+    $host = preg_replace('#/.*$#', '', $host);
+    if (!preg_match('/^[a-z0-9-]+\.evc-net\.com$/', $host)) {
+      throw new Exception(__('Adresse attendue : https://nom.evc-net.com', __FILE__));
+    }
+    return 'https://' . $host;
+  }
+
+  public static function evcConnect($_url, $_user, $_password, $_card) {
+    $url = self::evcUrl($_url);
+    if (trim($_user) == '') {
+      throw new Exception(__('Saisissez l\'identifiant du compte de recharge', __FILE__));
+    }
+    config::save('evcUrl', $url, __CLASS__);
+    config::save('evcUser', trim($_user), __CLASS__);
+    config::save('evcCard', trim($_card), __CLASS__);
+    config::save('evcSession', '', __CLASS__);
+    if ($_password != '') {
+      config::save('evcPassword', $_password, __CLASS__);
+    }
+    return self::request(array('action' => 'evc_connect') + self::evcConfig(), 180);
+  }
+
+  public static function evcForget() {
+    foreach (array('evcUrl', 'evcUser', 'evcPassword', 'evcCard', 'evcSession') as $key) {
+      config::save($key, '', __CLASS__);
+    }
+    self::reloadDaemon();
+  }
+
+  /** Véhicule auquel les recharges de la carte sont rattachées : celui choisi, sinon le premier. */
+  public static function chargedVehicle() {
+    $eqLogics = eqLogic::byType(__CLASS__, true);
+    foreach ($eqLogics as $eqLogic) {
+      if ($eqLogic->getId() == config::byKey('evcVehicle', __CLASS__, '')) {
+        return $eqLogic;
+      }
+    }
+    return count($eqLogics) > 0 ? $eqLogics[0] : null;
+  }
+
+  public static function cronDaily() {
+    epeugeotHistory::purge();
   }
 
   /** Message reçu du démon. */
@@ -184,6 +247,22 @@ class epeugeot extends eqLogic {
         return self::daemonConfig();
       case 'session':
         config::save('session', json_encode($_message['session']), __CLASS__);
+        return array();
+      case 'evc_session':
+        config::save('evcSession', json_encode($_message['session']), __CLASS__);
+        return array();
+      case 'trips':
+        $eqLogic = eqLogic::byLogicalId($_message['vin'], __CLASS__);
+        if (is_object($eqLogic)) {
+          $eqLogic->storeValues(epeugeotHistory::importTrips($eqLogic, $_message['trips']));
+        }
+        return array();
+      case 'charges':
+        $eqLogic = self::chargedVehicle();
+        if (is_object($eqLogic)) {
+          epeugeotHistory::importCharges($eqLogic, $_message['charges'], 'electromob');
+          $eqLogic->storeValues(epeugeotHistory::totals($eqLogic->getId()));
+        }
         return array();
       case 'auth':
         self::handleAuth($_message);
@@ -199,6 +278,15 @@ class epeugeot extends eqLogic {
   }
 
   private static function handleAuth($_message) {
+    if ($_message['scope'] == 'evcnet') {
+      message::removeAll(__CLASS__, 'authEvcnet');
+      if (!empty($_message['expired'])) {
+        $text = __('Le compte de recharge doit être reconnecté dans la configuration du plugin : les prix ne sont plus relevés.', __FILE__);
+        message::add(__CLASS__, $text, '', 'authEvcnet');
+        log::add(__CLASS__, 'warning', $text);
+      }
+      return;
+    }
     $isRemote = ($_message['scope'] == 'remote');
     $key = $isRemote ? 'authRemote' : 'authAccount';
     message::removeAll(__CLASS__, $key);
@@ -266,6 +354,20 @@ class epeugeot extends eqLogic {
     return ($limit >= 20 && $limit <= 100) ? $limit : 100;
   }
 
+  /** Capacité utile en kWh : celle saisie, sinon celle annoncée par Peugeot, ou 0. */
+  public function batteryCapacity() {
+    $capacity = epeugeotHistory::number($this->getConfiguration('batteryCapacity'));
+    if ($capacity > 0) {
+      return $capacity;
+    }
+    $cmd = $this->getCmd('info', 'battery_capacity');
+    return is_object($cmd) ? floatval($cmd->execCmd()) : 0;
+  }
+
+  public function preRemove() {
+    epeugeotHistory::removeVehicle($this->getId());
+  }
+
   public function postSave() {
     $this->createCommands();
     $this->checkAndUpdateCmd('charge_limit', $this->chargeLimit());
@@ -328,6 +430,8 @@ class epeugeot extends eqLogic {
       'altitude' => array('Altitude', 'numeric', array('unite' => 'm') + $hidden),
       'heading' => array('Cap', 'numeric', array('unite' => '°') + $hidden),
       'position_date' => array('Date de la position', 'string', $hidden),
+      'home_distance' => array('Distance de la maison', 'numeric', array('unite' => 'km')),
+      'at_home' => array('À la maison', 'binary', array('history' => 1)),
       'outside_temp' => array('Température extérieure', 'numeric', array('unite' => '°C', 'generic' => 'TEMPERATURE')),
       'daylight' => array('Jour', 'binary', $hidden),
       'alarm' => array('Alarme active', 'binary', $hidden),
@@ -343,6 +447,10 @@ class epeugeot extends eqLogic {
       'trip_max_speed' => array('Dernier trajet : vitesse maximale', 'numeric', array('unite' => 'km/h') + $hidden),
       'trip_start' => array('Dernier trajet : départ', 'string', $hidden),
       'trip_end' => array('Dernier trajet : arrivée', 'string', $hidden),
+      'last_charge_energy' => array('Dernière recharge : énergie', 'numeric', array('unite' => 'kWh')),
+      'last_charge_cost' => array('Dernière recharge : coût', 'numeric', array('unite' => '€')),
+      'month_distance' => array('Distance du mois', 'numeric', array('unite' => 'km')),
+      'month_cost' => array('Coût des recharges du mois', 'numeric', array('unite' => '€')),
       'privacy' => array('Mode privé', 'binary', $hidden),
       'online' => array('Données disponibles', 'binary', $hidden),
       'remote_state' => array('Commandes à distance actives', 'binary', $hidden),
@@ -428,7 +536,25 @@ class epeugeot extends eqLogic {
     }
   }
 
+  /** Valeurs reçues du démon : l'historique en est d'abord déduit, puis les informations sont mises à jour. */
   public function updateValues($_values) {
+    $old = array();
+    foreach (array('mileage', 'battery_level', 'charging', 'charging_mode', 'latitude', 'longitude', 'updated_at') as $logicalId) {
+      $cmd = $this->getCmd('info', $logicalId);
+      if (is_object($cmd) && $cmd->execCmd() !== '' && $cmd->execCmd() !== null) {
+        $old[$logicalId] = $cmd->execCmd();
+      }
+    }
+    try {
+      $_values += epeugeotHistory::track($this, $old, $_values);
+    } catch (Throwable $e) {
+      // L'historique ne doit jamais empêcher la mise à jour du véhicule
+      log::add(__CLASS__, 'error', __('Historique :', __FILE__) . ' ' . $e->getMessage());
+    }
+    $this->storeValues($_values);
+  }
+
+  public function storeValues($_values) {
     $definitions = self::infoDefinitions();
     $created = false;
     foreach ($_values as $logicalId => $value) {
@@ -456,7 +582,12 @@ class epeugeot extends eqLogic {
     if (!is_array($replace)) {
       return $replace;
     }
-    $data = array('infos' => array(), 'actions' => array());
+    $picture = $this->getConfiguration('picture');
+    $data = array(
+      'infos' => array(),
+      'actions' => array(),
+      'picture' => ($this->getConfiguration('hidePicture', 0) != 1 && is_string($picture) && strpos($picture, 'https://') === 0) ? $picture : '',
+    );
     foreach ($this->getCmd() as $cmd) {
       if ($cmd->getType() == 'info') {
         $data['infos'][$cmd->getLogicalId()] = array('id' => $cmd->getId(), 'value' => $cmd->execCmd());

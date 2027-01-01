@@ -273,6 +273,26 @@ def map_trip(trip):
     return values
 
 
+def map_trip_record(trip):
+    """Trajet pour l'historique de Jeedom, ou None s'il n'est pas daté."""
+    start, end = parse_date(trip.get('startedAt')), parse_date(trip.get('stoppedAt'))
+    duration = trip.get('duration')
+    if start and not end and duration is not None:
+        seconds = (parse_duration(duration) or 0) * 60 if isinstance(duration, str) else float(duration)
+        end = start + timedelta(seconds=seconds)
+    if not start or not end or trip.get('distance') is None:
+        return None
+    values = map_trip(trip)
+    record = {'id': str(trip.get('id') or trip['startedAt']), 'start': int(start.timestamp()), 'end': int(end.timestamp()),
+              'distance': values.get('trip_distance'), 'energy': values.get('trip_energy'),
+              'max_speed': values.get('trip_max_speed')}
+    for name, key in (('from', 'startPosition'), ('to', 'stopPosition')):
+        point = dig(trip, key, 'geometry', 'coordinates') or []
+        if len(point) >= 2 and None not in point[:2] and any(point[:2]):
+            record[name + '_lon'], record[name + '_lat'] = float(point[0]), float(point[1])
+    return {key: value for key, value in record.items() if value is not None}
+
+
 def map_maintenance(data):
     values = {}
     for name, key in (('maintenance_km', 'mileageBeforeMaintenance'), ('maintenance_days', 'daysBeforeMaintenance')):

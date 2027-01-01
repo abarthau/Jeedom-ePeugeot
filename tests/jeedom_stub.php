@@ -18,6 +18,33 @@ class config {
     }
   }
 }
+/* Base SQLite en mémoire, avec les mêmes règles que DB::Prepare de Jeedom */
+class DB {
+  const FETCH_TYPE_ROW = 0;
+  const FETCH_TYPE_ALL = 1;
+  public static $pdo;
+  public static function &Prepare($_query, $_params, $_type = self::FETCH_TYPE_ROW) {
+    $query = str_replace(array('INT NOT NULL AUTO_INCREMENT', "\n      PRIMARY KEY (`id`),", ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'), array('INTEGER PRIMARY KEY AUTOINCREMENT', '', ''), $_query);
+    $statement = self::$pdo->prepare($query);
+    $statement->execute($_params);
+    $result = null;
+    if (preg_match('/^insert/i', $_query)) {
+      throw new Exception('INSERT mal géré par DB::Prepare');
+    }
+    if (!preg_match('/^update|^replace|^delete|^create|^drop/i', $_query)) {
+      $result = $_type == self::FETCH_TYPE_ROW ? $statement->fetch(PDO::FETCH_ASSOC) : $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+    return $result;
+  }
+}
+function epeugeotTestDb() {
+  if (!extension_loaded('pdo_sqlite')) {
+    fwrite(STDERR, "Extension PHP pdo_sqlite nécessaire aux tests\n");
+    exit(2);
+  }
+  DB::$pdo = new PDO('sqlite::memory:');
+  DB::$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+}
 class log {
   public static $lines = array();
   public static function add($_plugin, $_level, $_message, $_logicalId = '') {
@@ -118,6 +145,12 @@ class eqLogic {
       $this->postInsert();
     }
     $this->postSave();
+  }
+  public function hasRight($_right) {
+    return true;
+  }
+  public function remove() {
+    $this->preRemove();
   }
   public function refreshWidget() {
   }
