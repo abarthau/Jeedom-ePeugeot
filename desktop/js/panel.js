@@ -81,13 +81,14 @@
     var from = new Date(now)
     var to = new Date(now)
     var custom = period == 'custom'
-    byId('from').style.display = byId('to').style.display = custom ? '' : 'none'
+    byId('dates').style.display = custom ? '' : 'none'
     if (!custom) {
       if (period == 'month') from = new Date(now.getFullYear(), now.getMonth(), 1)
       else if (period == 'previous') {
         from = new Date(now.getFullYear(), now.getMonth() - 1, 1)
         to = new Date(now.getFullYear(), now.getMonth(), 0)
       } else if (period == 'year') from = new Date(now.getFullYear(), 0, 1)
+      else if (period == 'all') from = new Date(2000, 0, 1)
       else from.setDate(now.getDate() - Number(period) + 1)
       byId('from').value = day(from)
       byId('to').value = day(to)
@@ -95,14 +96,43 @@
     load()
   }
 
+  /** Fin de la période. Une date de fin vide veut dire aujourd'hui, et le reste les jours suivants. */
+  function lastDay() {
+    return byId('to').value || day(new Date())
+  }
+
+  function longDate(_date) {
+    return _date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+  }
+
+  /** Le choix est gardé dans ce navigateur, pour la prochaine visite. */
+  function savePeriod() {
+    try {
+      localStorage.setItem('epeugeotPeriod', JSON.stringify(period == 'custom' ? [period, byId('from').value, byId('to').value] : [period]))
+    } catch (e) { /* stockage refusé par le navigateur */ }
+  }
+
+  function restorePeriod() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('epeugeotPeriod')) || []
+      var button = Array.from(byId('period').children).filter(function (item) { return item.dataset.period === saved[0] })[0]
+      if (!button || (saved[0] == 'custom' && !saved[1])) return
+      period = saved[0]
+      press(byId('period'), button)
+      if (period == 'custom') {
+        byId('from').value = saved[1]
+        byId('to').value = saved[2] || ''
+      }
+    } catch (e) { /* stockage refusé ou illisible : 30 jours */ }
+  }
+
   function load() {
-    if (!byId('from').value || !byId('to').value) return
-    var words = ['from', 'to'].map(function (name) {
-      return new Date(byId(name).value + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
-    })
-    byId('range').textContent = period == 'custom' ? '' : '{{du}} ' + words[0] + ' {{au}} ' + words[1]
+    if (!byId('from').value || byId('from').value > lastDay()) return
+    savePeriod()
+    byId('range').textContent = period == 'custom' ? '' : period == 'all' ? '{{depuis le début des données}}'
+      : '{{du}} ' + longDate(new Date(byId('from').value + 'T12:00')) + ' {{au}} ' + longDate(new Date(lastDay() + 'T12:00'))
     var current = ++request
-    call({ action: 'data', from: byId('from').value, to: byId('to').value }, function (result) {
+    call({ action: 'data', from: byId('from').value, to: lastDay() }, function (result) {
       if (current != request) return // une période choisie depuis a remplacé celle-ci
       data = result
       selected = null
@@ -228,6 +258,11 @@
       })
     })
     var notes = []
+    // Les trajets et les recharges ne commencent pas forcément le même jour
+    var starts = [['trips', '{{Premier trajet connu}}'], ['charges', '{{première recharge connue}}']].filter(function (item) {
+      return data.since[item[0]] !== null && byId('from').value < day(new Date(data.since[item[0]] * 1000))
+    }).map(function (item) { return item[1] + ' : ' + longDate(new Date(data.since[item[0]] * 1000)) }).join(', ')
+    if (starts) notes.push(starts.charAt(0).toUpperCase() + starts.slice(1) + '.')
     if (unpriced) notes.push(count(unpriced, '{{recharge sans prix : le coût est incomplet.}}', '{{recharges sans prix : le coût est incomplet.}}'))
     if (guessed.length) notes.push('{{Une partie des recharges à la maison est estimée d\'après les trajets.}}')
     if (entered) notes.push('{{Ces totaux comprennent des valeurs saisies à la main.}}')
@@ -250,7 +285,7 @@
     var today = day(new Date())
     return data.months.filter(function (month) {
       var end = month.month + '-' + String(new Date(month.month.substring(0, 4), Number(month.month.substring(5)), 0).getDate())
-      return byId('from').value <= month.month + '-01' && (byId('to').value >= end || byId('to').value >= today)
+      return byId('from').value <= month.month + '-01' && (lastDay() >= end || lastDay() >= today)
     })
   }
 
@@ -501,6 +536,11 @@
     _group.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', button == _button) })
   }
 
+  function firstDay() {
+    var known = [data.since.trips, data.since.charges].filter(function (ts) { return ts !== null })
+    return day(known.length ? new Date(Math.min.apply(null, known) * 1000) : new Date())
+  }
+
   /** L'onglet ouvert est retrouvé au rechargement de la page. */
   function openTab(_name) {
     tabs.forEach(function (name) {
@@ -518,6 +558,9 @@
     if (!button) return
     period = button.dataset.period
     press(byId('period'), button)
+    // « Dates au choix » part des dates affichées, sans commencer en l'an 2000
+    if (period == 'custom' && byId('from').value < '2001' && data) byId('from').value = firstDay()
+    if (period == 'custom' && byId('to').value == day(new Date())) byId('to').value = ''
     applyPeriod()
   })
   byId('balance').addEventListener('click', function (event) {
@@ -564,5 +607,6 @@
   try {
     if (tabs.indexOf(sessionStorage.getItem('epeugeotTab')) > 0) openTab(sessionStorage.getItem('epeugeotTab'))
   } catch (e) { /* stockage refusé par le navigateur */ }
+  restorePeriod()
   applyPeriod()
 })()

@@ -116,12 +116,12 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
         ?>
       </select>
       <div class="epPeriods" id="ep_period" role="group" aria-label="{{Période}}">
-        <?php foreach (array('7' => '{{7 jours}}', '30' => '{{30 jours}}', 'month' => '{{Ce mois}}', 'previous' => '{{Mois dernier}}', 'year' => '{{Cette année}}', 'custom' => '{{Dates...}}') as $period => $text) { ?>
+        <?php foreach (array('7' => '{{7 jours}}', '30' => '{{30 jours}}', 'month' => '{{Ce mois}}', 'previous' => '{{Mois dernier}}', 'year' => '{{Cette année}}', 'all' => '{{Tout}}', 'custom' => '{{Dates au choix}}') as $period => $text) { ?>
           <button type="button" data-period="<?php echo $period; ?>" aria-pressed="<?php echo $period == '30' ? 'true' : 'false'; ?>"><?php echo $text; ?></button>
         <?php } ?>
       </div>
-      <input type="date" class="form-control" id="ep_from" aria-label="{{Du}}">
-      <input type="date" class="form-control" id="ep_to" aria-label="{{Au}}">
+      <span id="ep_dates" style="display:none;">{{du}} <input type="date" class="form-control" id="ep_from" aria-label="{{Du}}">
+        {{au}} <input type="date" class="form-control" id="ep_to" aria-label="{{Au}}" title="{{Vide : jusqu'à aujourd'hui}}"></span>
       <span class="epRange" id="ep_range"></span>
     </div>
     <div class="epTiles" id="ep_tiles"></div>

@@ -103,6 +103,9 @@ try {
 $read('50:00', array('battery_level' => 90, 'charging' => 0, 'mileage' => 1012));
 check('recharge manquée', epeugeotHistory::charges($id, 0, $year[1])[0]['energy'] == 10);
 
+$since = epeugeotHistory::since($id);
+check('premières données : recharge retirée ignorée', $since['trips'] == $trip['start'] && $since['charges'] == $day + 21.5 * 3600 && epeugeotHistory::since(424242) == array('trips' => null, 'charges' => null));
+
 // Fichiers CSV
 $csv = "\xEF\xBB\xBFMes recharges\nDate de début;Date de fin;Station;Énergie (kWh);Prix/kWh;Montant HT;Montant TTC\n"
   . "03/11/2026 08:00;03/11/2026 09:30;\"Gare; quai 2\";12,5;0,40;4,17;5,00\nTotal;;;12,5;;;5,00\n";

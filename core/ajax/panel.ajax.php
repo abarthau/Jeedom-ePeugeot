@@ -39,6 +39,7 @@ try {
       'points' => epeugeotHistory::points($id, $from, $to),
       'months' => epeugeotHistory::months($id),
       'home' => epeugeotHistory::home(),
+      'since' => epeugeotHistory::since($id),
       'services' => $tariffs,
     ));
   }

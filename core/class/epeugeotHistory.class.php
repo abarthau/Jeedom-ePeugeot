@@ -1078,6 +1078,16 @@ class epeugeotHistory {
     }, $rows);
   }
 
+  /** Dates du premier trajet et de la première recharge connus, ou null. */
+  public static function since($_id) {
+    $result = array();
+    foreach (array('trips' => 'trip', 'charges' => 'charge') as $name => $table) {
+      $row = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_' . $table . '` WHERE `eqLogic_id` = :id' . ($table == 'charge' ? ' AND `hidden` = 0' : ''), array('id' => $_id));
+      $result[$name] = ($row === null || $row['ts'] === null) ? null : intval($row['ts']);
+    }
+    return $result;
+  }
+
   /** Positions [date, latitude, longitude], allégées si elles sont très nombreuses. */
   public static function points($_id, $_from, $_to, $_max = 6000) {
     $rows = self::query('SELECT `ts`, `lat`, `lon` FROM `epeugeot_point` WHERE `eqLogic_id` = :id AND `ts` >= :from AND `ts` < :to ORDER BY `ts`',

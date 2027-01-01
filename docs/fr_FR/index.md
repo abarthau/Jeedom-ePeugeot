@@ -44,7 +44,13 @@ Le panneau affiche la carte des trajets, la liste des trajets et des recharges, 
 
 ![Le panneau Trajets et recharges](../images/panel.png)
 
-Choisissez la **période** en haut. Les cinq cases la résument :
+Choisissez la **période** en haut : 30 jours au départ. Votre choix est retenu dans ce navigateur pour la prochaine visite.
+
+- **Tout** : depuis les premières données connues.
+- **Dates au choix** : pour compter depuis un jour précis, remplissez la première date et videz la seconde. La période ira toujours jusqu'à aujourd'hui.
+- Si la période commence avant les données, le panneau indique la date du premier trajet et de la première recharge connus. Quand ces deux dates sont éloignées, le **coût pour 100 km** n'est pas fiable : choisissez une période où les deux sont connus.
+
+Les cinq cases résument la période :
 
 | Case | Ce qu'elle indique |
 |---|---|
