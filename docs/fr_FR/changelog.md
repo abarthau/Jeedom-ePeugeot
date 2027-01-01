@@ -8,6 +8,7 @@
 - Correction : avec les kilomètres estimés, le total de la période **Tout** retombe sur le compteur de la voiture, affiché juste en dessous.
 - Nouveau widget **Bilans** pour les Designs : les chiffres et les graphiques du panneau (coûts, coût aux 100 km, distance, énergie).
 - Widget **Complet** : les mots sont de retour à côté des symboles. Une case à décocher garde les symboles seuls.
+- Véhicule : les commandes sont réparties en onglets par thème (batterie, charge, coûts, climatisation, etc.).
 
 ## 1.3.4
 

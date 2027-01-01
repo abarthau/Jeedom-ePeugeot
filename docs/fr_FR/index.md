@@ -224,11 +224,11 @@ Exportez vos recharges en CSV depuis le site du service, puis [importez le fichi
 
 ## Commandes
 
-**[À quoi sert chaque commande](commandes.md)** : l'explication de toutes les infos et actions. Le même texte est dans le plugin, sous le nom de chaque commande : ouvrez votre véhicule, puis l'onglet **Commandes**.
+**[À quoi sert chaque commande](commandes.md)** : l'explication de toutes les infos et actions. Le même texte est dans le plugin, sous le nom de chaque commande : ouvrez votre véhicule, puis l'onglet **Commandes**. Les commandes y sont réparties en onglets par thème (batterie, charge, climatisation, etc.) ; **Toutes** affiche la liste entière.
 
 Les informations apparaissent à la première valeur reçue : un véhicule qui n'a pas une donnée n'a pas la commande. Certaines sont masquées par défaut.
 
-Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en les faisant glisser dans l'onglet **Commandes**, puis en sauvegardant : une nouvelle commande se place à la suite de son thème sans toucher au reste.
+Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en les faisant glisser, puis en sauvegardant : une nouvelle commande se place à la suite de son thème sans toucher au reste.
 
 | Action | Remarque |
 |---|---|

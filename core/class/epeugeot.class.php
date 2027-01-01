@@ -1080,15 +1080,14 @@ class epeugeot extends eqLogic {
     );
   }
 
-  /** Infos et actions regroupées par thème, dans l'ordre de l'onglet Commandes et de la tuile standard. */
+  /** Infos et actions regroupées par thème, dans l'ordre des onglets de la page Commandes et de la tuile standard. */
   public static function themes() {
     return array(
       'Batterie' => array('battery_level', 'autonomy', 'battery_energy', 'battery_capacity', 'battery_soh', 'battery_resistance', 'battery_12v'),
       'Charge' => array('plugged', 'charging', 'charge_start', 'charge_stop', 'charging_status', 'charging_mode', 'charging_rate', 'charging_remaining', 'charging_end', 'charge_complete',
         'charge_start_time', 'charge_scheduled', 'charge_plan', 'charge_start_time_set', 'charge_limit', 'charge_limit_set',
-        'offpeak_stop', 'offpeak_stop_at', 'offpeak_stop_on', 'offpeak_stop_off', 'charging_type', 'charge_daily', 'charge_trip',
-        'last_charge_energy', 'last_charge_cost', 'month_cost',
-        'month_home_energy', 'month_home_cost', 'year_cost', 'year_home_energy', 'year_home_cost'),
+        'offpeak_stop', 'offpeak_stop_at', 'offpeak_stop_on', 'offpeak_stop_off', 'charging_type', 'charge_daily', 'charge_trip'),
+      'Coûts de recharge' => array('last_charge_energy', 'last_charge_cost', 'month_cost', 'month_home_energy', 'month_home_cost', 'year_cost', 'year_home_energy', 'year_home_cost'),
       'Climatisation' => array('precond', 'precond_start', 'precond_stop', 'precond_status', 'precond_programs', 'outside_temp'),
       'Portes' => array('locked', 'lock', 'unlock', 'alarm', 'doors_open', 'door_driver', 'door_passenger', 'door_rear_left', 'door_rear_right',
         'door_trunk', 'door_rear_window', 'door_roof_window'),

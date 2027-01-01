@@ -123,6 +123,42 @@ document.getElementById('bt_epeugeotWidget').addEventListener('click', function 
 })
 
 /* Fonction permettant l'affichage des commandes dans l'équipement */
+var epeugeotTabsTimer = null
+var epeugeotIcons = { 'Batterie': 'battery-half', 'Charge': 'bolt', 'Coûts de recharge': 'coins', 'Climatisation': 'fan', 'Portes': 'lock', 'Feux et klaxon': 'lightbulb', 'Conduite': 'road',
+  'Dernier trajet': 'route', 'Position': 'map-marker-alt', 'Entretien et alertes': 'wrench', 'Recharge en cours': 'bolt', 'Dernière recharge': 'history', 'Bilans': 'chart-bar', 'Liaison': 'wifi' }
+
+/**
+ * Un onglet par thème. Toutes les lignes restent dans le même tableau, seulement masquées :
+ * Jeedom enregistre ainsi toutes les commandes, quel que soit l'onglet ouvert.
+ */
+function epeugeotTabs() {
+  var rows = $('#table_cmd tbody tr.cmd')
+  var counts = {}
+  Array.from(new Set(Object.values(epeugeotThemes))).forEach(function (_theme) { counts[_theme] = 0 })
+  rows.each(function () { counts[this.dataset.theme] = (counts[this.dataset.theme] || 0) + 1 })
+  var names = Object.keys(counts).filter(function (_theme) { return counts[_theme] > 0 })
+  var all = '{{Toutes}}'
+  var chosen = null
+  try { chosen = sessionStorage.getItem('epeugeotTheme') } catch (_error) {}
+  if (chosen != all && names.indexOf(chosen) < 0) chosen = names[0]
+  var list = $('#ul_epeugeotThemes').empty()
+  names.concat(all).forEach(function (_theme) {
+    var link = $('<a href="#" role="tab"></a>').attr('aria-selected', _theme == chosen)
+    link.append($('<i></i>').addClass('fas fa-' + (epeugeotIcons[_theme] || 'list')), document.createTextNode(' ' + _theme + ' '), $('<small></small>').text(_theme == all ? rows.length : counts[_theme]))
+    link.on('click', function (_event) {
+      // L'onglet principal « Commandes » ne doit pas réagir à ce clic
+      _event.preventDefault()
+      _event.stopPropagation()
+      try { sessionStorage.setItem('epeugeotTheme', _theme) } catch (_error) {}
+      epeugeotTabs()
+      $('#ul_epeugeotThemes li.active a').trigger('focus')
+    })
+    $('<li role="presentation"></li>').toggleClass('active', _theme == chosen).append(link).appendTo(list)
+  })
+  $('#table_cmd').toggleClass('epOneTheme', chosen != all)
+  rows.each(function () { $(this).toggle(chosen == all || this.dataset.theme == chosen) })
+}
+
 function addCmdToTable(_cmd) {
   if (!isset(_cmd)) {
     var _cmd = { configuration: {} }
@@ -134,7 +170,7 @@ function addCmdToTable(_cmd) {
   tr += '<td class="hidden-xs">'
   tr += '<span class="cmdAttr" data-l1key="id"></span>'
   tr += '</td>'
-  tr += '<td class="hidden-xs">' + (epeugeotThemes[init(_cmd.logicalId)] || '') + '</td>'
+  tr += '<td class="hidden-xs epTheme">' + (epeugeotThemes[init(_cmd.logicalId)] || '') + '</td>'
   tr += '<td>'
   tr += '<div class="input-group">'
   tr += '<input class="cmdAttr form-control input-sm roundedLeft" data-l1key="name" placeholder="{{Nom de la commande}}">'
@@ -172,6 +208,9 @@ function addCmdToTable(_cmd) {
   tr += '</tr>'
   $('#table_cmd tbody').append(tr)
   var tr = $('#table_cmd tbody tr').last()
+  tr.attr('data-theme', epeugeotThemes[init(_cmd.logicalId)] || '{{Autres}}')
+  clearTimeout(epeugeotTabsTimer)
+  epeugeotTabsTimer = setTimeout(epeugeotTabs, 0) // une seule fois, après la dernière commande
   // « refresh » existe aussi sur le compte de recharge, qui n'a que cette action
   tr.find('.epHelp').text(epeugeotIsAccount && _cmd.logicalId == 'refresh' ? '{{Relève tout de suite vos recharges sur le site.}}' : epeugeotHelps[init(_cmd.logicalId)] || '')
   jeedom.eqLogic.buildSelectCmd({

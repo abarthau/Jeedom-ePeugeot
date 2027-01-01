@@ -420,12 +420,18 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			<!-- Onglet des commandes de l'équipement -->
 			<div role="tabpanel" class="tab-pane" id="commandtab">
 				<div class="help-block">{{Une info donne une valeur, une action envoie un ordre. 1 veut dire oui, 0 veut dire non. L'explication de chaque commande est sous son nom, même si vous l'avez renommée.}}</div>
+				<style>
+					#ul_epeugeotThemes { margin-bottom: 10px; }
+					#ul_epeugeotThemes small { opacity: .7; }
+					#table_cmd.epOneTheme .epTheme { display: none; }
+				</style>
+				<ul class="nav nav-tabs" id="ul_epeugeotThemes" role="tablist"></ul>
 				<div class="table-responsive">
 					<table id="table_cmd" class="table table-bordered table-condensed">
 						<thead>
 							<tr>
 								<th class="hidden-xs" style="min-width:50px;width:70px;">ID</th>
-								<th class="hidden-xs" style="min-width:110px;width:130px;">{{Thème}}</th>
+								<th class="hidden-xs epTheme" style="min-width:110px;width:130px;">{{Thème}}</th>
 								<th style="min-width:200px;width:350px;">{{Nom}}</th>
 								<th>{{Type}}</th>
 								<th style="min-width:260px;">{{Options}}</th>
