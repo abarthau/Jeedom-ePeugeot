@@ -211,6 +211,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
               <?php } ?>
             </div>
             <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> {{Enregistrer ce mois}}</button>
+            <a class="btn btn-default btn-sm" id="ep_entryCancel"><i class="fas fa-times"></i> {{Annuler}}</a>
             <a class="btn btn-default btn-sm" id="ep_entryClear"><i class="fas fa-undo"></i> {{Revenir aux valeurs calculées}}</a>
           </form>
         </details>

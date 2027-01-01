@@ -11,6 +11,7 @@
   var request = 0
   var period = '30'
   var view = 'last'
+  var entryPlace = null // endroit de la page où l'on a cliqué sur un mois à corriger
   var entryKeys = ['distance', 'rate', 'home_kwh', 'home', 'away_kwh', 'away']
   var style = getComputedStyle(panel)
   var colors = { trip: style.getPropertyValue('--ep-1').trim(), charge: style.getPropertyValue('--ep-2').trim() }
@@ -517,6 +518,7 @@
           change.appendChild(element('i', null, 'fas fa-pencil-alt'))
           change.addEventListener('click', function () {
             chooseEntry(values.month)
+            entryPlace = window.scrollY
             byId('entryBox').open = true
             byId('entry').scrollIntoView({ block: 'center' })
             byId('entry').querySelector('input').focus()
@@ -578,11 +580,20 @@
     }
   }
 
+  /** Ferme la saisie et revient à la ligne du mois. Ce qui n'est pas enregistré est oublié. */
+  function closeEntry() {
+    fillEntry()
+    byId('entryBox').open = false
+    if (entryPlace !== null) window.scrollTo(0, entryPlace)
+    entryPlace = null
+  }
+
   function saveEntry(_clear) {
     var values = { action: 'month', month: byId('entryYear').value + '-' + byId('entryMonth').value }
     entryInputs().forEach(function (input) { values[input.dataset.key] = _clear ? '' : input.value.trim() })
     call(values, function () {
       $.fn.showAlert({ message: _clear ? '{{Valeurs calculées rétablies}}' : '{{Mois enregistré}}', level: 'success' })
+      closeEntry()
       load()
     })
   }
@@ -654,7 +665,7 @@
       _result.gaps.forEach(function (gap) {
         line('• {{du}} ' + fullDay(gap.from) + ' {{au}} ' + fullDay(gap.to) + ' : ' + number(gap.km, 0) + ' km')
       })
-      line('{{Vous pouvez ajouter ces kilomètres dans l\'onglet Bilans, avec « Compléter un mois ».}}')
+      line('{{Pour en tenir compte, saisissez la distance totale de ces mois dans l\'onglet Bilans, avec « Compléter ou corriger un mois ».}}')
     }
     if (!bills && _result.added == 0) return
     var bar = box.appendChild(element('div', null, 'epFilters'))
@@ -687,6 +698,10 @@
   if (isAdmin) {
     byId('entryMonth').addEventListener('change', fillEntry)
     byId('entryYear').addEventListener('change', fillEntry)
+    byId('entryCancel').addEventListener('click', closeEntry)
+    byId('entry').addEventListener('keydown', function (event) {
+      if (event.key == 'Escape') closeEntry()
+    })
     byId('entryClear').addEventListener('click', function () { saveEntry(true) })
     byId('entry').addEventListener('submit', function (event) {
       event.preventDefault()

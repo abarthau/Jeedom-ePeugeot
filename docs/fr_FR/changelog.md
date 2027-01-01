@@ -11,6 +11,7 @@
 - Compteur de la prise : les charges courtes sont retrouvées, grâce au relevé fait chaque minute par le plugin. La recherche montre tout ce que le compteur a vu, et pourquoi une charge est ignorée. Option pour ajouter seul les recharges que Peugeot n'a pas signalées.
 - **Import de fichiers CSV** dans le panneau : trajets exportés de l'application Peugeot, recharges d'un service, ou votre propre tableau. Le contenu s'affiche avant l'ajout, seul ce qui manque est ajouté, et l'import de trajets peut être retiré.
 - Les trajets importés montrent leurs adresses dans la liste.
+- **Compléter un mois** : bouton **Annuler**, et le formulaire se ferme après l'enregistrement.
 
 ## 1.3.3
 

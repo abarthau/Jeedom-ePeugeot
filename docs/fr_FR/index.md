@@ -100,7 +100,7 @@ Date de départ;Date d'arrivée;Distance (km);Énergie (kWh)
 21/04/2024 17:19;21/04/2024 17:29;7;1,4
 ```
 
-Si le fichier donne le kilométrage au compteur, le plugin signale les périodes où des trajets manquent. Ajoutez ces kilomètres avec **Compléter un mois**.
+Si le fichier donne le kilométrage au compteur, le plugin signale les périodes où des trajets manquent. Pour en tenir compte, saisissez la distance totale de ces mois dans **Compléter ou corriger un mois**.
 
 **Retirer ce qui vient d'un fichier** efface les trajets et les recharges par niveau de batterie importés. Les recharges d'un service restent : retirez-les une par une dans la liste.
 
