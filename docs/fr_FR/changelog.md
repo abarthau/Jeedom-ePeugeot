@@ -3,6 +3,7 @@
 ## 1.3.4
 
 - Widgets : les photos du véhicule en double sont retirées de la liste. Cliquez sur **Synchroniser** pour les nettoyer ; vos widgets gardent leur image.
+- Panneau réorganisé : chaque case du haut a un titre, une unité et le détail maison / services. Les trajets, les recharges et les bilans ont chacun leur onglet, et la période se choisit en un clic.
 
 ## 1.3.3
 

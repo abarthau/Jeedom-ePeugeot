@@ -9,6 +9,7 @@
   var data = null
   var selected = null
   var request = 0
+  var period = '30'
   var entryKeys = ['distance', 'rate', 'home_kwh', 'home', 'away_kwh', 'away']
   var style = getComputedStyle(panel)
   var colors = { trip: style.getPropertyValue('--ep-1').trim(), charge: style.getPropertyValue('--ep-2').trim() }
@@ -51,7 +52,7 @@
   }
 
   function date(_ts) {
-    return new Date(_ts * 1000).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    return new Date(_ts * 1000).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   }
 
   function duration(_seconds) {
@@ -79,7 +80,6 @@
     var now = new Date()
     var from = new Date(now)
     var to = new Date(now)
-    var period = byId('period').value
     var custom = period == 'custom'
     byId('from').style.display = byId('to').style.display = custom ? '' : 'none'
     if (!custom) {
@@ -97,6 +97,10 @@
 
   function load() {
     if (!byId('from').value || !byId('to').value) return
+    var words = ['from', 'to'].map(function (name) {
+      return new Date(byId(name).value + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+    })
+    byId('range').textContent = period == 'custom' ? '' : '{{du}} ' + words[0] + ' {{au}} ' + words[1]
     var current = ++request
     call({ action: 'data', from: byId('from').value, to: byId('to').value }, function (result) {
       if (current != request) return // une période choisie depuis a remplacé celle-ci
@@ -169,6 +173,7 @@
     byId('trips').querySelectorAll('tr').forEach(function (row) {
       row.classList.toggle('epOn', row.dataset.id == selected)
     })
+    byId('all').style.display = selected === null ? 'none' : ''
     drawMap()
   }
 
@@ -193,20 +198,47 @@
       var name = day(new Date(charge.start_ts * 1000)).substring(0, 7)
       return charge.cost === null && !months.some(function (month) { return month.month == name })
     }).length
+    var count = function (_count, _one, _many) { return number(_count, 0) + ' ' + (_count > 1 ? _many : _one) }
+    var awayCost = cost - homeCost
     byId('tiles').textContent = ''
     ;[
-      [number(distance, 0) + ' km', data.trips.length + ' {{trajet(s)}}' + (entered ? ' + {{saisie}}' : '')],
-      [number((sum(measured, 'energy') + extra('used')) / (sum(measured, 'distance') + extra('measured')) * 100, 1), '{{kWh aux 100 km}}'],
-      [number(energy, 1) + ' kWh', '{{rechargés}} · ' + done.length + ' {{recharge(s)}}' + (guessed.length ? ' + {{estimation}}' : '') + (entered ? ' + {{saisie}}' : '')],
-      [number(homeCost, 2) + ' €', '{{à la maison}} · ' + number(homeEnergy, 1) + ' kWh'],
-      [number(cost - homeCost, 2) + ' €', '{{services de recharge}} · ' + number(energy - homeEnergy, 1) + ' kWh'],
-      [number(cost, 2) + ' €', unpriced ? unpriced + ' {{recharge(s) sans prix}}' : '{{coût total}}'],
-      [distance > 0 ? number(cost / distance * 100, 2) + ' €' : '–', '{{aux 100 km, selon les recharges de la période}}']
+      ['{{Distance parcourue}}', number(distance, 0) + ' km', [count(data.trips.length, '{{trajet}}', '{{trajets}}')]],
+      ['{{Consommation moyenne}}', number((sum(measured, 'energy') + extra('used')) / (sum(measured, 'distance') + extra('measured')) * 100, 1) + ' kWh', ['{{pour 100 km, en roulant}}']],
+      ['{{Énergie rechargée}}', number(energy, 0) + ' kWh', [count(done.length, '{{recharge}}', '{{recharges}}')], [homeEnergy, energy - homeEnergy, ' kWh', 0]],
+      ['{{Coût des recharges}}', number(cost, 2) + ' €', ['{{sur la période}}'], [homeCost, awayCost, ' €', 2]],
+      ['{{Coût pour 100 km}}', distance > 0 ? number(cost / distance * 100, 2) + ' €' : '–', ['{{coût des recharges ÷ distance}}']]
     ].forEach(function (tile) {
       var card = byId('tiles').appendChild(element('div', null, 'epCard'))
-      card.appendChild(element('b', tile[0]))
-      card.appendChild(element('small', tile[1]))
+      card.appendChild(element('span', tile[0]))
+      card.appendChild(element('b', tile[1]))
+      tile[2].forEach(function (line) { card.appendChild(element('small', line)) })
+      if (!tile[3] || tile[3][0] + tile[3][1] <= 0) return
+      // Part de la maison et des services, de la même couleur que dans les bilans
+      var bar = card.appendChild(element('div', null, 'epShare'))
+      ;[['{{Maison}}', '--ep-1'], ['{{Services}}', '--ep-2']].forEach(function (part, index) {
+        var value = tile[3][index]
+        if (value > 0) {
+          var piece = bar.appendChild(element('i'))
+          piece.style.flex = value + ' 1 0'
+          piece.style.background = 'var(' + part[1] + ')'
+        }
+        var line = card.appendChild(element('small', null, 'epPart'))
+        line.appendChild(element('span', null, 'epKey')).style.background = 'var(' + part[1] + ')'
+        line.appendChild(document.createTextNode(part[0] + ' ' + number(value, tile[3][3]) + tile[3][2]))
+      })
     })
+    var notes = []
+    if (unpriced) notes.push(count(unpriced, '{{recharge sans prix : le coût est incomplet.}}', '{{recharges sans prix : le coût est incomplet.}}'))
+    if (guessed.length) notes.push('{{Une partie des recharges à la maison est estimée d\'après les trajets.}}')
+    if (entered) notes.push('{{Ces totaux comprennent des valeurs saisies à la main.}}')
+    byId('notes').textContent = ''
+    if (notes.length) {
+      byId('notes').appendChild(element('i', null, 'fas fa-info-circle'))
+      byId('notes').appendChild(document.createTextNode(' ' + notes.join(' ')))
+    }
+    byId('tabTrips').querySelector('.epCount').textContent = '(' + data.trips.length + ')'
+    byId('tabCharges').querySelector('.epCount').textContent = '(' + data.charges.length + ')'
+    byId('all').style.display = 'none'
     displayTrips()
     displayCharges()
     displayMonths()
@@ -236,7 +268,7 @@
       row.title = '{{Cliquez pour n\'afficher que ce trajet sur la carte}}'
       row.appendChild(element('td', date(trip.start_ts)))
       row.appendChild(element('td', duration(trip.end_ts - trip.start_ts), 'epNum'))
-      row.appendChild(element('td', number(trip.distance, 1), 'epNum'))
+      row.appendChild(element('td', number(trip.distance, 1) + ' km', 'epNum'))
       row.appendChild(element('td', trip.energy !== null && trip.distance > 0 ? number(trip.energy / trip.distance * 100, 1) : '–', 'epNum'))
       row.addEventListener('click', function () { select(trip.id) })
     })
@@ -264,7 +296,7 @@
       var running = charge.end_ts === null
       row.appendChild(element('td', date(charge.start_ts)))
       row.appendChild(element('td', running ? '{{en cours}}' : duration(charge.end_ts - charge.start_ts), 'epNum'))
-      var service = row.appendChild(element('td'))
+      var service = row.appendChild(element('td', null, charge.service || running ? '' : 'epTodo'))
       if (charge.service == 'home' && charge.service_kind === null) service.title = '{{À la maison : absente de vos services de recharge, ou véhicule garé chez vous}}'
       if (isAdmin) {
         var choice = service.appendChild(serviceSelect(charge.service))
@@ -275,7 +307,7 @@
       }
       row.appendChild(element('td', charge.place || '', 'epPlace'))
       row.appendChild(element('td', charge.level_start === null ? '–' : charge.level_start + ' → ' + charge.level_end + ' %', 'epNum'))
-      var energy = row.appendChild(element('td', (charge.billed === null && !charge.measured && charge.paid !== null ? '≈ ' : '') + number(charge.paid, 1), 'epNum'))
+      var energy = row.appendChild(element('td', (charge.billed === null && !charge.measured && charge.paid !== null ? '≈ ' : '') + number(charge.paid, 1) + ' kWh', 'epNum'))
       if (charge.measured) energy.title = '{{Mesuré par le compteur de la prise}}'
       var cost = row.appendChild(element('td', null, 'epNum'))
       if (isAdmin && !running) {
@@ -306,7 +338,7 @@
       row.appendChild(element('td', data.services.home))
       row.appendChild(element('td', '{{Total du mois, calculé d\'après les trajets}}', 'epPlace'))
       row.appendChild(element('td', '–', 'epNum'))
-      row.appendChild(element('td', '≈ ' + number(month.guess_kwh, 1), 'epNum'))
+      row.appendChild(element('td', '≈ ' + number(month.guess_kwh, 1) + ' kWh', 'epNum'))
       row.appendChild(element('td', (month.guess ? number(month.guess, 2) : '–') + ' €', 'epNum')).appendChild(element('span', ' {{estimé}}', 'epKind'))
       row.appendChild(element('td'))
     })
@@ -349,7 +381,7 @@
 
   function displayMonths() {
     chart('distance', [{ key: 'distance', name: '', color: '--ep-1' }], 0, 'km')
-    chart('cost', [{ key: 'home', name: '{{Domicile}}', color: '--ep-1' }, { key: 'away', name: '{{Extérieur}}', color: '--ep-2' }], 2, '€')
+    chart('cost', [{ key: 'home', name: '{{Maison}}', color: '--ep-1' }, { key: 'away', name: '{{Services}}', color: '--ep-2' }], 2, '€')
     var years = {}
     data.months.forEach(function (month) {
       var year = years[month.month.substring(0, 4)] = years[month.month.substring(0, 4)] || {}
@@ -391,6 +423,7 @@
           change.appendChild(element('i', null, 'fas fa-pencil-alt'))
           change.addEventListener('click', function () {
             chooseEntry(values.month)
+            byId('entryBox').open = true
             byId('entry').scrollIntoView({ block: 'center' })
             byId('entry').querySelector('input').focus()
           })
@@ -462,8 +495,39 @@
 
   /* ---------------------------------- Actions --------------------------------- */
 
+  var tabs = ['Trips', 'Charges', 'Months']
+
+  function press(_group, _button) {
+    _group.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', button == _button) })
+  }
+
+  /** L'onglet ouvert est retrouvé au rechargement de la page. */
+  function openTab(_name) {
+    tabs.forEach(function (name) {
+      byId('tab' + name).setAttribute('aria-selected', name == _name)
+      byId('page' + name).hidden = name != _name
+    })
+    try { sessionStorage.setItem('epeugeotTab', _name) } catch (e) { /* stockage refusé par le navigateur */ }
+    // Une carte dessinée dans un onglet fermé n'a pas de taille
+    if (_name == 'Trips' && data) drawMap()
+  }
+
   byId('vehicle').addEventListener('change', load)
-  byId('period').addEventListener('change', applyPeriod)
+  byId('period').addEventListener('click', function (event) {
+    var button = event.target.closest('button')
+    if (!button) return
+    period = button.dataset.period
+    press(byId('period'), button)
+    applyPeriod()
+  })
+  byId('balance').addEventListener('click', function (event) {
+    var button = event.target.closest('button')
+    if (!button) return
+    press(byId('balance'), button)
+    ;['months', 'years'].forEach(function (name) { byId(name).closest('.epWide').hidden = name != button.dataset.table })
+  })
+  byId('all').addEventListener('click', function () { select(null, true) })
+  tabs.forEach(function (name) { byId('tab' + name).addEventListener('click', function () { openTab(name) }) })
   byId('from').addEventListener('change', load)
   byId('to').addEventListener('change', load)
   if (isAdmin) {
@@ -497,5 +561,8 @@
       })
     })
   }
+  try {
+    if (tabs.indexOf(sessionStorage.getItem('epeugeotTab')) > 0) openTab(sessionStorage.getItem('epeugeotTab'))
+  } catch (e) { /* stockage refusé par le navigateur */ }
   applyPeriod()
 })()

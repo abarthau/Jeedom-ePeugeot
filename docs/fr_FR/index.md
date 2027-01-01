@@ -44,6 +44,18 @@ Le panneau affiche la carte des trajets, la liste des trajets et des recharges, 
 
 ![Le panneau Trajets et recharges](../images/panel.png)
 
+Choisissez la **période** en haut. Les cinq cases la résument :
+
+| Case | Ce qu'elle indique |
+|---|---|
+| Distance parcourue | Kilomètres de tous les trajets de la période. |
+| Consommation moyenne | Énergie prise dans la batterie en roulant, pour 100 km. |
+| Énergie rechargée | kWh pris à la maison et dans les services de recharge, pertes comprises. |
+| Coût des recharges | Prix de ces kWh, à la maison et dans les services. |
+| Coût pour 100 km | Coût des recharges divisé par la distance. Sur une période courte, il varie beaucoup : une recharge peut servir à des trajets d'une autre période. |
+
+Trois onglets donnent ensuite le détail : **Trajets** (carte et liste ; cliquez sur un trajet pour ne voir que lui), **Recharges** (lieu, énergie et coût, à corriger si besoin) et **Bilans** (graphiques et tableaux par mois ou par année, sur tout l'historique).
+
 - **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.
 - **Tracé** : il relie le départ, l'arrivée et les positions relevées entre les deux par des lignes droites. Il ne suit donc pas exactement les routes.
 - **Fond de carte** : il vient d'OpenStreetMap. Votre navigateur lui demande les images de la zone affichée, ce qui lui révèle cette zone. Aucune autre donnée ne lui est envoyée.
@@ -65,7 +77,7 @@ Un service choisi à la main dans le panneau n'est jamais changé.
 
 ![Compléter un mois](../images/month-entry.png)
 
-Sous le tableau **Par mois**, un administrateur peut saisir ce que le plugin n'a pas pu récupérer, jusqu'à dix ans en arrière. Le crayon d'une ligne ouvre directement le bon mois.
+Dans l'onglet **Bilans**, sous le tableau, un administrateur peut ouvrir **Compléter ou corriger un mois** et saisir ce que le plugin n'a pas pu récupérer, jusqu'à dix ans en arrière. Le crayon d'une ligne ouvre directement le bon mois.
 
 - Une valeur saisie remplace celle du mois. Une case vide garde la valeur calculée, affichée en gris.
 - Un crayon signale chaque valeur saisie. **Revenir aux valeurs calculées** les efface toutes pour ce mois.
@@ -153,7 +165,7 @@ Si vous supprimez cet équipement, il ne revient qu'en reconnectant le compte. L
 
 ### Autres services
 
-Exportez vos recharges en CSV depuis le site du service, puis ajoutez le fichier sous la liste des recharges. Il doit contenir au moins une colonne de date et une colonne d'énergie en kWh.
+Exportez vos recharges en CSV depuis le site du service, puis ajoutez le fichier dans l'onglet **Recharges** du panneau, sous la liste. Il doit contenir au moins une colonne de date et une colonne d'énergie en kWh.
 
 ## Commandes
 

@@ -29,7 +29,31 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   body[data-theme*="Dark"] #ep_panel { --ep-1: #338ced; --ep-2: #e76624; }
   #ep_panel .epFilters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   #ep_panel .epFilters select, #ep_panel .epFilters input { width: auto; display: inline-block; }
-  #ep_panel .epTiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  #ep_panel .epPeriods { display: flex; flex-wrap: wrap; }
+  #ep_panel .epPeriods button { padding: 5px 11px; border: 1px solid var(--ep-line); border-left-width: 0; background: transparent; color: inherit; font-size: 13px; }
+  #ep_panel .epPeriods button:first-child { border-left-width: 1px; border-radius: 6px 0 0 6px; }
+  #ep_panel .epPeriods button:last-child { border-radius: 0 6px 6px 0; }
+  #ep_panel .epPeriods button[aria-pressed=true] { background: #257de0; color: #fff; }
+  #ep_panel .epRange { opacity: .75; }
+  #ep_panel .epTiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+  #ep_panel .epTiles .epCard > span { font-size: 13px; }
+  #ep_panel .epTiles .epCard small { display: block; line-height: 1.45; }
+  #ep_panel .epShare { display: flex; gap: 2px; height: 6px; margin: 3px 0 5px; border-radius: 3px; overflow: hidden; }
+  #ep_panel .epShare i { min-width: 2px; }
+  #ep_panel .epTiles .epKey { margin-left: 0; }
+  #ep_panel .epTiles .epPart { opacity: 1; }
+  #ep_panel .epNotes { margin: 0 2px 6px; font-size: 13px; }
+  #ep_panel .epNotes:empty { display: none; }
+  #ep_panel .epTabs { display: flex; gap: 4px; margin: 14px 0; border-bottom: 1px solid var(--ep-line); }
+  #ep_panel .epTabs button { padding: 9px 16px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: inherit; font-size: 15px; }
+  #ep_panel .epTabs button:hover { background: rgba(128, 128, 128, .12); }
+  #ep_panel .epTabs button[aria-selected=true] { border-bottom-color: var(--ep-1); font-weight: bold; }
+  #ep_panel .epCount { opacity: .7; font-weight: normal; font-size: 13px; }
+  #ep_panel .epHelp { margin: 0 0 10px; opacity: .8; }
+  #ep_panel .epWide { overflow-x: auto; }
+  #ep_panel .epTodo select { border-color: var(--ep-2); }
+  #ep_panel details { margin-top: 14px; }
+  #ep_panel summary { display: list-item; padding: 6px 0; cursor: pointer; font-size: 14px; }
   #ep_panel .epCard { border: 1px solid var(--ep-line); border-radius: 8px; padding: 10px 14px; }
   #ep_panel .epCard b { display: block; font-size: 24px; line-height: 1.3; }
   #ep_panel .epCard small { opacity: .75; }
@@ -37,13 +61,14 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epSplit > * { min-width: 0; }
   #ep_map { height: 460px; border-radius: 8px; z-index: 0; background: rgba(128, 128, 128, .15); }
   #ep_panel .epScroll { max-height: 460px; overflow: auto; }
+  #ep_panel .epBarTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin-bottom: 6px; }
   #ep_panel table { width: 100%; margin: 0; }
   #ep_panel th, #ep_panel td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--ep-line); white-space: nowrap; }
   #ep_panel td.epNum, #ep_panel th.epNum { text-align: right; font-variant-numeric: tabular-nums; }
   #ep_panel td.epPlace { white-space: normal; min-width: 130px; }
   #ep_trips tr { cursor: pointer; }
   #ep_trips tr.epOn { background: rgba(37, 125, 224, .18); }
-  #ep_panel h4 { margin: 22px 0 8px; }
+  #ep_panel th.epGroup { text-align: center; border-left: 1px solid var(--ep-line); }
   #ep_panel .epCharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
   #ep_panel .epPlot { display: flex; align-items: flex-end; height: 170px; margin-top: 8px; border-bottom: 1px solid var(--ep-line); }
   #ep_panel .epCol { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
@@ -56,14 +81,21 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epKey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; }
   #ep_panel .epKind { opacity: .75; font-size: 11px; }
   #ep_panel .epEmpty { padding: 14px; opacity: .75; white-space: normal; }
-  #ep_panel .epEntry { margin-top: 12px; }
-  #ep_panel .epEntry b { font-size: 15px; }
   #ep_panel .epFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 10px 0; }
   #ep_panel .epFields label { font-weight: normal; margin: 0; }
   #ep_panel .epMark { font-size: 10px; opacity: .7; margin-left: 4px; }
   #ep_panel td input, #ep_panel td select { height: 26px; padding: 2px 4px; }
   #ep_panel td input { width: 76px; text-align: right; display: inline-block; }
-  @media (max-width: 1000px) { #ep_panel .epSplit { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) {
+    #ep_panel .epSplit { grid-template-columns: 1fr; }
+    #ep_panel .epTiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    #ep_panel { padding: 8px 4px 30px; }
+    #ep_panel .epTabs button { flex: 1; padding: 9px 4px; }
+    #ep_panel .epTabs i { display: none; }
+    #ep_map { height: 320px; }
+  }
 </style>
 <div id="ep_panel" data-admin="<?php echo $isAdmin ? 1 : 0; ?>">
   <div class="epFilters">
@@ -83,80 +115,113 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
         }
         ?>
       </select>
-      <select class="form-control" id="ep_period" aria-label="{{Période}}">
-        <option value="7">{{7 derniers jours}}</option>
-        <option value="30" selected>{{30 derniers jours}}</option>
-        <option value="month">{{Ce mois}}</option>
-        <option value="previous">{{Mois dernier}}</option>
-        <option value="year">{{Cette année}}</option>
-        <option value="custom">{{Dates au choix}}</option>
-      </select>
+      <div class="epPeriods" id="ep_period" role="group" aria-label="{{Période}}">
+        <?php foreach (array('7' => '{{7 jours}}', '30' => '{{30 jours}}', 'month' => '{{Ce mois}}', 'previous' => '{{Mois dernier}}', 'year' => '{{Cette année}}', 'custom' => '{{Dates...}}') as $period => $text) { ?>
+          <button type="button" data-period="<?php echo $period; ?>" aria-pressed="<?php echo $period == '30' ? 'true' : 'false'; ?>"><?php echo $text; ?></button>
+        <?php } ?>
+      </div>
       <input type="date" class="form-control" id="ep_from" aria-label="{{Du}}">
       <input type="date" class="form-control" id="ep_to" aria-label="{{Au}}">
+      <span class="epRange" id="ep_range"></span>
     </div>
     <div class="epTiles" id="ep_tiles"></div>
-    <div class="epSplit">
-      <div id="ep_map"></div>
-      <div class="epScroll">
-        <table>
-          <thead><tr><th>{{Trajet}}</th><th class="epNum">{{Durée}}</th><th class="epNum">km</th><th class="epNum">kWh/100</th></tr></thead>
-          <tbody id="ep_trips"></tbody>
-        </table>
-      </div>
+    <div class="epNotes" id="ep_notes"></div>
+    <div class="epTabs" role="tablist">
+      <button type="button" role="tab" id="ep_tabTrips" aria-controls="ep_pageTrips" aria-selected="true"><i class="fas fa-route"></i> {{Trajets}} <span class="epCount"></span></button>
+      <button type="button" role="tab" id="ep_tabCharges" aria-controls="ep_pageCharges" aria-selected="false"><i class="fas fa-charging-station"></i> {{Recharges}} <span class="epCount"></span></button>
+      <button type="button" role="tab" id="ep_tabMonths" aria-controls="ep_pageMonths" aria-selected="false"><i class="fas fa-chart-bar"></i> {{Bilans}}</button>
     </div>
-    <h4><i class="fas fa-charging-station"></i> {{Recharges}}</h4>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead><tr><th>{{Début}}</th><th class="epNum">{{Durée}}</th><th>{{Service}}</th><th>{{Lieu}}</th><th class="epNum">{{Batterie}}</th><th class="epNum">kWh</th><th class="epNum">{{Coût}}</th><th></th></tr></thead>
-        <tbody id="ep_charges"></tbody>
-      </table>
-    </div>
-    <?php if ($isAdmin) { ?>
-      <div class="epFilters" style="margin-top:10px;">
-        <span>{{Ajouter les recharges d'un fichier CSV :}}</span>
-        <select class="form-control" id="ep_csvService" aria-label="{{Service}}"></select>
-        <input type="file" id="ep_csv" accept=".csv,text/csv" aria-label="{{Fichier CSV}}">
+
+    <div role="tabpanel" id="ep_pageTrips" aria-labelledby="ep_tabTrips">
+      <div class="epBarTop">
+        <span><span class="epKey" style="background:var(--ep-1);margin-left:0;"></span>{{Trajets}} <span class="epKey" style="background:var(--ep-2);"></span>{{Recharges}}</span>
+        <a class="btn btn-default btn-sm" id="ep_all" style="display:none;"><i class="fas fa-times"></i> {{Revoir tous les trajets}}</a>
       </div>
-    <?php } ?>
-    <h4><i class="fas fa-chart-bar"></i> {{Douze derniers mois}}</h4>
-    <div class="epCharts">
-      <div class="epCard"><span>{{Distance (km)}}</span>
-        <div class="epPlot" id="ep_distance"></div>
-        <div class="epAxis"></div>
-      </div>
-      <div class="epCard"><span>{{Coût des recharges (€)}}</span>
-        <span class="epKey" style="background:var(--ep-1);"></span>{{Domicile}}<span class="epKey" style="background:var(--ep-2);"></span>{{Extérieur}}
-        <div class="epPlot" id="ep_cost"></div>
-        <div class="epAxis"></div>
-      </div>
-    </div>
-    <?php
-    $heads = '<th class="epNum">km</th><th class="epNum">kWh/100</th><th class="epNum">{{Maison kWh}}</th><th class="epNum">{{Maison €}}</th><th class="epNum">{{Services kWh}}</th><th class="epNum">{{Services €}}</th><th class="epNum">{{Total €}}</th><th class="epNum">€/100 km</th>';
-    foreach (array('years' => array('{{Par année}}', '{{Année}}'), 'months' => array('{{Par mois}}', '{{Mois}}')) as $table => $texts) { ?>
-      <h4><i class="fas fa-calendar-alt"></i> <?php echo $texts[0]; ?></h4>
-      <div style="overflow-x:auto;">
-        <table>
-          <thead><tr><th><?php echo $texts[1]; ?></th><?php echo $heads . (($isAdmin && $table == 'months') ? '<th></th>' : ''); ?></tr></thead>
-          <tbody id="ep_<?php echo $table; ?>"></tbody>
-        </table>
-      </div>
-    <?php }
-    if ($isAdmin) { ?>
-      <form class="epCard epEntry" id="ep_entry">
-        <b>{{Compléter un mois}}</b>
-        <div>{{Une valeur saisie remplace celle du mois. Une case vide garde la valeur calculée par le plugin, affichée en gris.}}</div>
-        <div class="epFields">
-          <label>{{Mois}}<select class="form-control" id="ep_entryMonth"></select></label>
-          <label>{{Année}}<select class="form-control" id="ep_entryYear"></select></label>
-          <?php foreach (array('distance' => '{{Distance (km)}}', 'rate' => 'kWh/100 km', 'home_kwh' => '{{Maison (kWh)}}', 'home' => '{{Maison (€)}}', 'away_kwh' => '{{Services (kWh)}}', 'away' => '{{Services (€)}}') as $key => $label) { ?>
-            <label><?php echo $label; ?><input class="form-control" inputmode="decimal" autocomplete="off" data-key="<?php echo $key; ?>"></label>
-          <?php } ?>
+      <div class="epSplit">
+        <div id="ep_map"></div>
+        <div>
+          <div class="epScroll">
+            <table>
+              <thead><tr><th>{{Départ}}</th><th class="epNum">{{Durée}}</th><th class="epNum">{{Distance}}</th><th class="epNum">{{kWh/100 km}}</th></tr></thead>
+              <tbody id="ep_trips"></tbody>
+            </table>
+          </div>
         </div>
-        <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> {{Enregistrer ce mois}}</button>
-        <a class="btn btn-default btn-sm" id="ep_entryClear"><i class="fas fa-undo"></i> {{Revenir aux valeurs calculées}}</a>
-      </form>
-    <?php } ?>
-    <p class="epEmpty">{{Crayon : valeur saisie à la main.}} {{« ≈ » : avant l'installation du plugin, les recharges à la maison sont calculées d'après les trajets : énergie consommée, moins recharges des services. « * » : il manque un prix.}}</p>
+      </div>
+    </div>
+
+    <div role="tabpanel" id="ep_pageCharges" aria-labelledby="ep_tabCharges" hidden>
+      <div class="epWide">
+        <table>
+          <thead><tr><th>{{Début}}</th><th class="epNum">{{Durée}}</th><th>{{Où}}</th><th>{{Adresse}}</th><th class="epNum">{{Batterie}}</th><th class="epNum">{{Énergie}}</th><th class="epNum">{{Coût}}</th><th></th></tr></thead>
+          <tbody id="ep_charges"></tbody>
+        </table>
+      </div>
+      <details>
+        <summary>{{Que veulent dire « facturé », « mesuré », « estimé » et « ≈ » ?}}</summary>
+        <div>{{Facturé : prix donné par le service de recharge. Mesuré : énergie lue sur le compteur de votre prise, multipliée par votre tarif. Estimé : énergie calculée d'après la batterie (signalée par « ≈ ») ou donnée par la borne, multipliée par votre tarif. Saisi : prix corrigé à la main.}}</div>
+      </details>
+      <?php if ($isAdmin) { ?>
+        <details>
+          <summary>{{Ajouter les recharges d'un fichier CSV}}</summary>
+          <div class="epFilters" style="margin-top:6px;">
+            <select class="form-control" id="ep_csvService" aria-label="{{Service}}"></select>
+            <input type="file" id="ep_csv" accept=".csv,text/csv" aria-label="{{Fichier CSV}}">
+          </div>
+        </details>
+      <?php } ?>
+    </div>
+
+    <div role="tabpanel" id="ep_pageMonths" aria-labelledby="ep_tabMonths" hidden>
+      <p class="epHelp">{{Les bilans montrent tout l'historique : la période choisie en haut ne les change pas.}}</p>
+      <div class="epCharts">
+        <div class="epCard"><span>{{Distance par mois (km)}}</span>
+          <div class="epPlot" id="ep_distance"></div>
+          <div class="epAxis"></div>
+        </div>
+        <div class="epCard"><span>{{Coût des recharges par mois (€)}}</span>
+          <span class="epKey" style="background:var(--ep-1);"></span>{{Maison}}<span class="epKey" style="background:var(--ep-2);"></span>{{Services}}
+          <div class="epPlot" id="ep_cost"></div>
+          <div class="epAxis"></div>
+        </div>
+      </div>
+      <div class="epPeriods" id="ep_balance" role="group" aria-label="{{Bilan}}" style="margin:16px 0 8px;">
+        <button type="button" data-table="months" aria-pressed="true">{{Par mois}}</button>
+        <button type="button" data-table="years" aria-pressed="false">{{Par année}}</button>
+      </div>
+      <?php foreach (array('months' => '{{Mois}}', 'years' => '{{Année}}') as $table => $title) { ?>
+        <div class="epWide" <?php echo $table == 'years' ? 'hidden' : ''; ?>>
+          <table>
+            <thead>
+              <tr><th rowspan="2"><?php echo $title; ?></th><th class="epNum" rowspan="2">{{Distance}}<br>km</th><th class="epNum" rowspan="2">{{Consommation}}<br>kWh/100 km</th><th class="epGroup" colspan="2">{{Maison}}</th><th class="epGroup" colspan="2">{{Services}}</th><th class="epGroup" colspan="2">{{Coût total}}</th><?php echo ($isAdmin && $table == 'months') ? '<th rowspan="2"></th>' : ''; ?></tr>
+              <tr><th class="epNum">kWh</th><th class="epNum">€</th><th class="epNum">kWh</th><th class="epNum">€</th><th class="epNum">€</th><th class="epNum">€/100 km</th></tr>
+            </thead>
+            <tbody id="ep_<?php echo $table; ?>"></tbody>
+          </table>
+        </div>
+      <?php } ?>
+      <details>
+        <summary>{{Que veulent dire « ≈ », « * » et le crayon ?}}</summary>
+        <div>{{« ≈ » : avant l'installation du plugin, les recharges à la maison sont calculées d'après les trajets : énergie consommée, moins recharges des services. « * » : il manque un prix. Crayon à côté d'un nombre : valeur saisie à la main.}}</div>
+      </details>
+      <?php if ($isAdmin) { ?>
+        <details id="ep_entryBox">
+          <summary>{{Compléter ou corriger un mois}}</summary>
+          <form class="epCard epEntry" id="ep_entry">
+            <div>{{Une valeur saisie remplace celle du mois. Une case vide garde la valeur calculée par le plugin, affichée en gris.}}</div>
+            <div class="epFields">
+              <label>{{Mois}}<select class="form-control" id="ep_entryMonth"></select></label>
+              <label>{{Année}}<select class="form-control" id="ep_entryYear"></select></label>
+              <?php foreach (array('distance' => '{{Distance (km)}}', 'rate' => 'kWh/100 km', 'home_kwh' => '{{Maison (kWh)}}', 'home' => '{{Maison (€)}}', 'away_kwh' => '{{Services (kWh)}}', 'away' => '{{Services (€)}}') as $key => $label) { ?>
+                <label><?php echo $label; ?><input class="form-control" inputmode="decimal" autocomplete="off" data-key="<?php echo $key; ?>"></label>
+              <?php } ?>
+            </div>
+            <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> {{Enregistrer ce mois}}</button>
+            <a class="btn btn-default btn-sm" id="ep_entryClear"><i class="fas fa-undo"></i> {{Revenir aux valeurs calculées}}</a>
+          </form>
+        </details>
+      <?php } ?>
+    </div>
   <?php } ?>
 </div>
 <?php
