@@ -58,7 +58,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epCard { border: 1px solid var(--ep-line); border-radius: 8px; padding: 10px 14px; }
   #ep_panel .epCard b { display: block; font-size: 24px; line-height: 1.3; }
   #ep_panel .epCard small { opacity: .75; }
-  #ep_panel .epSplit { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
+  #ep_panel .epSplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 720px); gap: 14px; }
   #ep_panel .epSplit > * { min-width: 0; }
   #ep_map { height: 460px; border-radius: 8px; z-index: 0; background: rgba(128, 128, 128, .15); }
   #ep_panel .epScroll { max-height: 460px; overflow: auto; }
@@ -98,8 +98,11 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epMark { font-size: 10px; opacity: .7; margin-left: 4px; }
   #ep_panel td input, #ep_panel td select { height: 26px; padding: 2px 4px; }
   #ep_panel td input { width: 76px; text-align: right; display: inline-block; }
-  @media (max-width: 1000px) {
+  @media (max-width: 1350px) {
     #ep_panel .epSplit { grid-template-columns: 1fr; }
+    #ep_map { height: 400px; }
+  }
+  @media (max-width: 1000px) {
     #ep_panel .epTiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   }
   @media (max-width: 600px) {
@@ -107,14 +110,14 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
     #ep_panel .epTabs button { flex: 1; padding: 9px 4px; }
     #ep_panel .epTabs i { display: none; }
     #ep_map { height: 320px; }
-    /* Une recharge par fiche : neuf colonnes ne tiennent pas sur un téléphone */
-    #ep_pageCharges thead { display: none; }
-    #ep_pageCharges table, #ep_charges { display: block; }
-    #ep_charges tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; padding: 10px 2px; border-bottom: 1px solid var(--ep-line); }
-    #ep_panel #ep_charges td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; }
-    #ep_panel #ep_charges td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; opacity: .7; }
-    #ep_panel #ep_charges td:empty { display: none; }
-    #ep_panel #ep_charges td.epEmpty, #ep_panel #ep_charges td.epPlace { grid-column: 1 / -1; }
+    /* Un trajet ou une recharge par fiche : autant de colonnes ne tiennent pas sur un téléphone */
+    #ep_pageTrips thead, #ep_pageCharges thead { display: none; }
+    #ep_pageTrips table, #ep_trips, #ep_pageCharges table, #ep_charges { display: block; }
+    #ep_trips tr, #ep_charges tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; padding: 10px 2px; border-bottom: 1px solid var(--ep-line); }
+    #ep_panel #ep_trips td, #ep_panel #ep_charges td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; }
+    #ep_panel #ep_trips td[data-label]::before, #ep_panel #ep_charges td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; opacity: .7; }
+    #ep_panel #ep_trips td:empty, #ep_panel #ep_charges td:empty { display: none; }
+    #ep_panel #ep_trips td.epEmpty, #ep_panel #ep_trips td:first-child, #ep_panel #ep_charges td.epEmpty, #ep_panel #ep_charges td.epPlace { grid-column: 1 / -1; }
     #ep_panel #ep_charges td select { max-width: 100%; }
   }
   /* Version mobile de Jeedom : sans Bootstrap, les boutons et les champs ont besoin de leur propre apparence */
@@ -247,7 +250,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
         <div>
           <div class="epScroll">
             <table>
-              <thead><tr><th>{{Départ}}</th><th class="epNum">{{Durée}}</th><th class="epNum">{{Distance}}</th><th class="epNum">{{kWh/100 km}}</th></tr></thead>
+              <thead><tr><th>{{Départ}}</th><th class="epNum">{{Durée}}</th><th class="epNum">{{Distance}}</th><th class="epNum">{{kWh/100 km}}</th><th class="epNum">{{Batterie}}</th><th class="epNum">{{Autonomie}}</th><th class="epNum" title="{{Énergie du trajet, pertes de charge comprises, au prix moyen du kWh rechargé (TTC)}}">{{Prix moyen}}</th></tr></thead>
               <tbody id="ep_trips"></tbody>
             </table>
           </div>

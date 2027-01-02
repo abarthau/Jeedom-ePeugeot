@@ -313,6 +313,19 @@
     return wholeMonths().filter(function (month) { return month.guess_kwh > 0 })
   }
 
+  /** Évolution d'une valeur entre le départ et l'arrivée, par exemple « 80 → 72 % ». */
+  function change(_start, _end, _unit) {
+    return _start === null || _end === null ? '–' : number(_start, 0) + ' → ' + number(_end, 0) + _unit
+  }
+
+  /** Sur un petit écran, chaque ligne est une fiche : le titre de colonne passe devant la valeur. */
+  function label(_body) {
+    var labels = Array.from(_body.parentNode.querySelectorAll('thead th')).map(function (cell) { return cell.textContent })
+    Array.from(_body.children).forEach(function (row) {
+      Array.from(row.children).forEach(function (cell, index) { if (labels[index]) cell.dataset.label = labels[index] })
+    })
+  }
+
   function displayTrips() {
     var body = byId('trips')
     body.textContent = ''
@@ -325,9 +338,14 @@
       row.appendChild(element('td', duration(trip.end_ts - trip.start_ts), 'epNum'))
       row.appendChild(element('td', number(trip.distance, 1) + ' km', 'epNum'))
       row.appendChild(element('td', trip.energy !== null && trip.distance > 0 ? number(trip.energy / trip.distance * 100, 1) : '–', 'epNum'))
+      row.appendChild(element('td', change(trip.level_start, trip.level_end, ' %'), 'epNum'))
+      row.appendChild(element('td', change(trip.range_start, trip.range_end, ' km'), 'epNum'))
+      var cost = row.appendChild(element('td', trip.cost === null ? '–' : '≈ ' + number(trip.cost, 2) + ' €', 'epNum'))
+      if (trip.cost !== null && trip.distance > 0) cost.appendChild(element('div', number(trip.cost / trip.distance * 100, 2) + ' €/100 km', 'epKind'))
       row.addEventListener('click', function () { select(trip.id) })
     })
-    if (data.trips.length == 0) empty(body, 4, '{{Aucun trajet sur cette période.}}')
+    label(body)
+    if (data.trips.length == 0) empty(body, 7, '{{Aucun trajet sur cette période.}}')
   }
 
   function serviceSelect(_value) {
@@ -345,7 +363,6 @@
   function displayCharges() {
     var body = byId('charges')
     body.textContent = ''
-    var labels = Array.from(body.parentNode.querySelectorAll('thead th')).map(function (cell) { return cell.textContent })
     var kinds = { real: '{{facturé}}', manual: '{{saisi}}', estimated: '{{estimé}}' }
     data.charges.forEach(function (charge) {
       var row = body.appendChild(element('tr'))
@@ -401,10 +418,7 @@
       row.appendChild(element('td', (month.guess ? number(month.guess, 2) : '–') + ' €', 'epNum')).appendChild(element('span', ' {{estimé}}', 'epKind'))
       row.appendChild(element('td'))
     })
-    // Sur un petit écran, chaque recharge est une fiche : le titre de colonne passe devant la valeur
-    Array.from(body.children).forEach(function (row) {
-      Array.from(row.children).forEach(function (cell, index) { if (labels[index]) cell.dataset.label = labels[index] })
-    })
+    label(body)
     if (body.children.length == 0) empty(body, 9, '{{Aucune recharge sur cette période.}}')
   }
 

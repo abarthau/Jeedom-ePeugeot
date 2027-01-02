@@ -24,6 +24,8 @@ function epeugeot_update() {
   $recover = config::byKey('daysRecovered', 'epeugeot') != 1;
   // Et l'autonomie au début et à la fin des recharges déjà connues
   $ranges = config::byKey('rangesRecovered', 'epeugeot') != 1;
+  // Et la batterie et l'autonomie au départ et à l'arrivée des trajets déjà connus
+  $levels = config::byKey('levelsRecovered', 'epeugeot') != 1;
   foreach (eqLogic::byType('epeugeot') as $eqLogic) {
     $eqLogic->createCommands();
     // Nom d'origine seulement : un nom choisi par l'utilisateur est conservé
@@ -42,6 +44,13 @@ function epeugeot_update() {
         log::add('epeugeot', 'warning', 'Historique Jeedom illisible : ' . $e->getMessage());
       }
     }
+    if ($levels && !$eqLogic->isWidget() && !$eqLogic->isService()) {
+      try {
+        epeugeotHistory::recoverLevels($eqLogic);
+      } catch (Throwable $e) {
+        log::add('epeugeot', 'warning', 'Historique Jeedom illisible : ' . $e->getMessage());
+      }
+    }
     if ($recover && !$eqLogic->isWidget() && !$eqLogic->isService()) {
       try {
         epeugeotHistory::recoverDays($eqLogic);
@@ -53,6 +62,7 @@ function epeugeot_update() {
   config::save('commandLayout', 1, 'epeugeot');
   config::save('daysRecovered', 1, 'epeugeot');
   config::save('rangesRecovered', 1, 'epeugeot');
+  config::save('levelsRecovered', 1, 'epeugeot');
 }
 
 function epeugeot_remove() {

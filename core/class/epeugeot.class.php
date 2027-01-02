@@ -1240,6 +1240,12 @@ class epeugeot extends eqLogic {
       log::add(__CLASS__, 'error', __('Historique :', __FILE__) . ' ' . $e->getMessage());
     }
     $this->storeValues($_values);
+    try {
+      // Après l'enregistrement : la lecture qui suit un trajet donne la batterie à l'arrivée
+      epeugeotHistory::recoverLevels($this, time() - 86400);
+    } catch (Throwable $e) {
+      log::add(__CLASS__, 'debug', $e->getMessage());
+    }
     if (count(array_intersect(array('charging', 'charging_status', 'battery_level', 'plugged'), array_keys($_values))) > 0) {
       $this->followCharge();
     }

@@ -66,6 +66,11 @@ Trois onglets donnent ensuite le détail : **Bilans** (graphiques et tableau, su
 
 ![L'onglet Trajets, avec la carte](../images/panel.png)
 
+Dans la liste des trajets :
+
+- **Batterie** et **Autonomie** : valeurs au départ et à l'arrivée. Peugeot ne les donne pas par trajet : elles viennent de l'historique de Jeedom, et arrivent quelques minutes après le trajet. Un tiret « – » signifie que l'historique manque, ou qu'il ne correspond pas à l'énergie du trajet. Gardez l'historique des commandes **Batterie** et **Autonomie** activé.
+- **Prix moyen** : énergie du trajet, pertes de charge comprises, multipliée par le prix moyen du kWh que vous avez rechargé ce mois-là (TTC). Si vous avez rechargé moins d'une batterie pleine dans le mois, les mois d'avant complètent. C'est un calcul, d'où le « ≈ ». Le prix des trajets du mois en cours peut donc encore bouger un peu.
+
 ![L'onglet Recharges](../images/charges.png)
 
 - **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.

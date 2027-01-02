@@ -35,7 +35,7 @@ try {
     }
     $fuel = epeugeotHistory::fuel();
     ajax::success(array(
-      'trips' => epeugeotHistory::trips($id, $from, $to),
+      'trips' => epeugeotHistory::pricedTrips($id, $from, $to),
       'charges' => epeugeotHistory::charges($id, $from, $to),
       'points' => epeugeotHistory::points($id, $from, $to),
       'months' => epeugeotHistory::months($id),
@@ -93,6 +93,7 @@ try {
     }
     epeugeotHistory::attribute($eqLogic);
     epeugeotHistory::recoverRanges($eqLogic);
+    epeugeotHistory::recoverLevels($eqLogic);
     $eqLogic->storeValues(epeugeotHistory::totals($id));
     ajax::success($result);
   }

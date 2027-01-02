@@ -123,6 +123,36 @@ check('autonomie retrouvée dans l\'historique', epeugeotHistory::recoverRanges(
 check('sans historique : rien d\'inventé, et le reste inchangé', $last(299, 301) == array(null, null) && $last(0, 5) == array(110, 165) && epeugeotHistory::recoverRanges($ev) == 0);
 DB::Prepare('DELETE FROM epeugeot_charge WHERE eqLogic_id = :a AND start_ts >= :b AND start_ts < :c', array('a' => $id, 'b' => $day, 'c' => $day + 400 * 3600));
 
+// Batterie et autonomie au départ et à l'arrivée des trajets, et coût
+$ev->setConfiguration('batteryCapacity', 50);
+$travel = function ($_hour, $_length, $_km, $_energy) use ($id, $day) {
+  DB::Prepare('REPLACE INTO epeugeot_trip (eqLogic_id, ext_id, start_ts, end_ts, distance, energy) VALUES (:a, :x, :b, :c, :d, :e)',
+    array('a' => $id, 'x' => 'level' . $_hour, 'b' => $day + $_hour * 3600, 'c' => $day + ($_hour + $_length) * 3600, 'd' => $_km, 'e' => $_energy));
+};
+$levels = function ($_hour) use ($id, $day) {
+  $trip = epeugeotHistory::pricedTrips($id, $day + $_hour * 3600, $day + $_hour * 3600 + 1)[0];
+  return array($trip['level_start'], $trip['level_end'], $trip['range_start'], $trip['range_end']);
+};
+$travel(50, 1, 25, 5);      // 10 % attendus
+$travel(51.5, 1, 25, 5);    // repart une demi-heure plus tard
+$travel(60, 1, 25, 5);      // l'historique montre une hausse
+$travel(70, 1, 25, 5);      // baisse sans rapport avec l'énergie
+$travel(80, .1, 2, .3);     // trop court pour changer le niveau
+$travel(90, 1, 25, null);   // rien n'a été lu
+$ev->storeValues(array('battery_level' => 1));
+$ev->getCmd('info', 'battery_level')->past = array($day + 48 * 3600 => 80, $day + 50.5 * 3600 => 75, $day + 51.1 * 3600 => 70, $day + 52.6 * 3600 => 61,
+  $day + 61.2 * 3600 => 90, $day + 71.2 * 3600 => 50);
+$ev->getCmd('info', 'autonomy')->past = array($day + 48 * 3600 => 210, $day + 51.1 * 3600 + 2 => 184, $day + 52.6 * 3600 + 2 => 160);
+check('batterie et autonomie des trajets', epeugeotHistory::recoverLevels($ev) == 3 && $levels(50) == array(80, 70, 210, 184) && $levels(51.5) == array(70, 61, 184, 160));
+check('trajet court : niveau inchangé', $levels(80) == array(50, 50, 160, 160));
+check('valeurs incohérentes ou absentes : rien d\'affiché', $levels(60) == array(null, null, null, null) && $levels(70) == $levels(60) && $levels(90) == $levels(60));
+$row = $month($ago(1));
+$trip = epeugeotHistory::pricedTrips($id, $day + 50 * 3600, $day + 50 * 3600 + 1)[0];
+check('coût du trajet : prix moyen du kWh rechargé, pertes comprises', $trip['cost'] > 0 && $row['paid'] < 50 && abs($trip['cost'] - 5 / .9 * (100 * .2 * .5 + 100 * .1 * .5) / 100) < .02);
+check('énergie inconnue : pas de coût', epeugeotHistory::pricedTrips($id, $day + 90 * 3600, $day + 90 * 3600 + 1)[0]['cost'] === null);
+DB::Prepare('DELETE FROM epeugeot_trip WHERE eqLogic_id = :a AND start_ts >= :b AND start_ts < :c', array('a' => $id, 'b' => $day, 'c' => $day + 400 * 3600));
+$ev->setConfiguration('batteryCapacity', '');
+
 // Température et santé de la batterie
 $noon = strtotime($ago(0) . '-01 12:00');
 $read = function ($_time, $_temp, $_soh) use ($ev, $noon) {

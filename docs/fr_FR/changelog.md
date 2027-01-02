@@ -2,6 +2,7 @@
 
 ## 1.3.7
 
+- Panneau : le tableau des trajets montre la **batterie** et l'**autonomie** au départ et à l'arrivée, et le **prix moyen** de chaque trajet. Pour les anciens trajets, la batterie et l'autonomie sont reprises de l'historique de Jeedom quand il existe.
 - **Tuile du Dashboard** : quand la voiture roule, un bandeau bleu animé **En route** s'affiche avec la vitesse et l'heure du relevé, et la tuile est entourée de bleu. Les réglages de charge sont masqués pendant ce temps.
 
 ## 1.3.6

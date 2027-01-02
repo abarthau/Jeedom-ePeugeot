@@ -39,7 +39,7 @@ class epeugeotHistory {
       `mode` VARCHAR(32) NULL, `mileage` DOUBLE NULL, `hidden` INT NOT NULL DEFAULT 0, `service_kind` VARCHAR(16) NULL, `metered` DOUBLE NULL,
       PRIMARY KEY (`id`), UNIQUE (`eqLogic_id`, `ext_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     // Colonnes ajoutées après la première version des tables
-    foreach (array('charge.service_kind' => 'VARCHAR(16)', 'charge.metered' => 'DOUBLE', 'charge.imported' => 'INT', 'charge.range_start' => 'DOUBLE', 'charge.range_end' => 'DOUBLE', 'trip.from_place' => 'VARCHAR(190)', 'trip.to_place' => 'VARCHAR(190)') as $column => $type) {
+    foreach (array('charge.service_kind' => 'VARCHAR(16)', 'charge.metered' => 'DOUBLE', 'charge.imported' => 'INT', 'charge.range_start' => 'DOUBLE', 'charge.range_end' => 'DOUBLE', 'trip.level_start' => 'DOUBLE', 'trip.level_end' => 'DOUBLE', 'trip.range_start' => 'DOUBLE', 'trip.range_end' => 'DOUBLE', 'trip.from_place' => 'VARCHAR(190)', 'trip.to_place' => 'VARCHAR(190)') as $column => $type) {
       list($table, $name) = explode('.', $column);
       try {
         self::query('SELECT `' . $name . '` FROM `epeugeot_' . $table . '` LIMIT 1');
@@ -768,7 +768,9 @@ class epeugeotHistory {
       return false; // déjà fourni par Peugeot
     }
     if ($last !== null && $last['ext_id'] === null && $end - $last['end_ts'] < 1200) {
-      self::change('trip', $last['id'], array('end_ts' => $end, 'distance' => round($last['distance'] + $distance, 1),
+      // Le trajet continue : batterie et autonomie à l'arrivée sont à relire
+      self::change('trip', $last['id'], array('level_start' => null, 'level_end' => null, 'range_start' => null, 'range_end' => null,
+        'end_ts' => $end, 'distance' => round($last['distance'] + $distance, 1),
         'energy' => ($energy === null && $last['energy'] === null) ? null : round(floatval($last['energy']) + floatval($energy), 2)));
       return true;
     }
@@ -1686,6 +1688,133 @@ class epeugeotHistory {
       }
     }
     return $found;
+  }
+
+  /** Dernière valeur connue à cette date, ou null. $_points : date => valeur, dans l'ordre. */
+  private static function valueAt($_points, $_ts) {
+    $dates = array_keys($_points);
+    $low = 0;
+    $high = count($dates);
+    while ($low < $high) {
+      $middle = intdiv($low + $high, 2);
+      if ($dates[$middle] <= $_ts) {
+        $low = $middle + 1;
+      } else {
+        $high = $middle;
+      }
+    }
+    return $low > 0 ? $_points[$dates[$low - 1]] : null;
+  }
+
+  /**
+   * Batterie et autonomie au départ et à l'arrivée des trajets qui ne les ont pas : Peugeot ne les donne pas, elles viennent
+   * de l'historique de Jeedom. À l'arrivée : première lecture après le trajet, avant le suivant ou la recharge.
+   * Des valeurs contraires à l'énergie ou à la distance du trajet sont écartées : mieux vaut ne rien afficher.
+   */
+  public static function recoverLevels($_eqLogic, $_from = 0) {
+    $id = $_eqLogic->getId();
+    $cmds = array('level' => $_eqLogic->getCmd('info', 'battery_level'), 'range' => $_eqLogic->getCmd('info', 'autonomy'));
+    $months = array();
+    foreach (self::query('SELECT `id`, `start_ts`, `end_ts`, `distance`, `energy` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `level_start` IS NULL AND `end_ts` >= :from ORDER BY `start_ts`', array('id' => $id, 'from' => $_from)) as $trip) {
+      $months[date('Y-m', $trip['start_ts'])][] = $trip;
+    }
+    if (count($months) == 0 || !is_object($cmds['level'])) {
+      return 0;
+    }
+    // Ce qui suit un trajet : le départ suivant, ou une recharge, dont la première lecture donne encore le niveau d'arrivée
+    $next = array();
+    foreach (self::query('SELECT `start_ts` FROM `epeugeot_trip` WHERE `eqLogic_id` = :id AND `start_ts` >= :from', array('id' => $id, 'from' => $_from)) as $row) {
+      $next[intval($row['start_ts'])] = true;
+    }
+    foreach (self::query('SELECT `start_ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `hidden` = 0 AND `start_ts` >= :from', array('id' => $id, 'from' => $_from)) as $row) {
+      $next[intval($row['start_ts']) + 60] = true;
+    }
+    ksort($next);
+    $next = array_keys($next);
+    $capacity = $_eqLogic->batteryCapacity();
+    $found = $index = 0;
+    foreach ($months as $trips) {
+      // Un mois à la fois : l'historique de plusieurs années serait trop lourd pour une petite machine
+      $points = array('level' => array(), 'range' => array());
+      foreach ($cmds as $name => $cmd) {
+        foreach (is_object($cmd) ? $cmd->getHistory(date('Y-m-d H:i:s', $trips[0]['start_ts'] - 15 * 86400), date('Y-m-d H:i:s', max(array_column($trips, 'end_ts')) + 7200)) : array() as $history) {
+          if (is_numeric($history->getValue()) && $history->getValue() >= 0) {
+            $points[$name][strtotime($history->getDatetime())] = floatval($history->getValue());
+          }
+        }
+        ksort($points[$name]);
+      }
+      $reads = array_keys($points['level'] + $points['range']);
+      sort($reads);
+      $read = 0;
+      foreach ($trips as $trip) {
+        while ($index < count($next) && $next[$index] <= $trip['start_ts']) {
+          $index++;
+        }
+        $until = $trip['end_ts'] + 7200;
+        for ($i = $index; $i < count($next); $i++) {
+          if ($next[$i] >= $trip['end_ts']) {
+            $until = min($until, $next[$i]);
+            break;
+          }
+        }
+        while ($read < count($reads) && $reads[$read] < $trip['end_ts']) {
+          $read++;
+        }
+        // Batterie et autonomie d'une même lecture sont enregistrées à quelques secondes d'écart
+        $end = $read < count($reads) && $reads[$read] <= $until ? $reads[$read] + 5 : $trip['end_ts'];
+        $before = self::valueAt($points['level'], $trip['start_ts']);
+        $after = self::valueAt($points['level'], $end);
+        if ($before === null || $after === null || $after > $before) {
+          continue;
+        }
+        $drop = $before - $after;
+        if ($trip['energy'] !== null && $capacity > 0) {
+          $expected = $trip['energy'] / $capacity * 100;
+          if (abs($drop - $expected) > max(3, $expected * .4)) {
+            continue;
+          }
+        } elseif ($drop == 0 && $trip['distance'] > 5) {
+          continue;
+        }
+        $ranges = array(self::valueAt($points['range'], $trip['start_ts']), self::valueAt($points['range'], $end));
+        if ($ranges[0] === null || $ranges[1] === null) {
+          $ranges = array(null, null);
+        }
+        self::change('trip', $trip['id'], array('level_start' => $before, 'level_end' => $after, 'range_start' => $ranges[0], 'range_end' => $ranges[1]));
+        $found++;
+      }
+    }
+    return $found;
+  }
+
+  /**
+   * Trajets avec leur coût : énergie utilisée, pertes de charge comprises, au prix moyen du kWh rechargé.
+   * Ce prix est celui du mois du trajet. Si ce mois compte moins d'une batterie pleine, les mois d'avant complètent.
+   */
+  public static function pricedTrips($_id, $_from, $_to) {
+    $months = array_column(self::months($_id), null, 'month');
+    $eqLogic = eqLogic::byId($_id);
+    $capacity = is_object($eqLogic) ? $eqLogic->batteryCapacity() : 0;
+    $prices = array();
+    $trips = self::trips($_id, $_from, $_to);
+    foreach ($trips as $key => $trip) {
+      $month = date('Y-m', $trip['start_ts']);
+      if (!array_key_exists($month, $prices)) {
+        $paid = $cost = 0;
+        for ($i = 0; $i < 6 && $paid < ($capacity > 0 ? $capacity : 50); $i++) {
+          $name = date('Y-m', strtotime($month . '-01 -' . $i . ' months'));
+          // Une recharge sans prix ferait paraître l'électricité moins chère
+          if (isset($months[$name]) && $months[$name]['unpriced'] == 0) {
+            $paid += $months[$name]['paid'];
+            $cost += $months[$name]['home'] + $months[$name]['away'];
+          }
+        }
+        $prices[$month] = $paid > 0 ? $cost / $paid : self::monthPrice($_id, 'home', $month);
+      }
+      $trips[$key]['cost'] = $trip['energy'] === null || $prices[$month] === null ? null : round($trip['energy'] / (1 - self::loss()) * $prices[$month], 2);
+    }
+    return $trips;
   }
 
   /**
