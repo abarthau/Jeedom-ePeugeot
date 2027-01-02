@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.8
+
+- Panneau : nouvel onglet **Véhicule**, avec toutes les informations du widget complet rangées par fiches : charge, batterie, portes, conduite, coûts et entretien.
+- Panneau sur téléphone : chaque onglet a maintenant son symbole, comme sur ordinateur.
+
 ## 1.3.7
 
 - Panneau : le tableau des trajets montre la **batterie** et l'**autonomie** au départ et à l'arrivée, et le **prix moyen** de chaque trajet. Pour les anciens trajets, la batterie et l'autonomie sont reprises de l'historique de Jeedom quand il existe.

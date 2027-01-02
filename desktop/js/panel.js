@@ -20,7 +20,8 @@
     return document.getElementById('ep_' + _id)
   }
 
-  function call(_data, _success, _failure) {
+  /** _quiet : relecture automatique, une coupure passagère n'affiche pas d'erreur. */
+  function call(_data, _success, _failure, _quiet) {
     _data.id = byId('vehicle').value
     $.ajax({
       type: 'POST',
@@ -28,7 +29,7 @@
       data: _data,
       dataType: 'json',
       error: function (request, status, error) {
-        if (!panel.isConnected) return
+        if (!panel.isConnected || _quiet) return
         handleAjaxError(request, status, error)
         if (_failure) _failure()
       },
@@ -36,6 +37,7 @@
         // Page mobile quittée avant la réponse
         if (!panel.isConnected) return
         if (answer.state != 'ok') {
+          if (_quiet) return
           $.fn.showAlert({ message: answer.result, level: 'danger' })
           if (_failure) _failure()
           return
@@ -752,9 +754,124 @@
     })
   }
 
+  /* ---------------------------------- Véhicule -------------------------------- */
+
+  function loadVehicle(_quiet) {
+    var id = byId('vehicle').value
+    call({ action: 'vehicle' }, function (result) {
+      // Un autre véhicule a pu être choisi entre-temps
+      if (byId('vehicle').value == id) displayVehicle(result)
+    }, null, _quiet)
+  }
+
+  /** Les informations du widget complet, rangées par fiches. Une information inconnue n'est pas affichée. */
+  function displayVehicle(_result) {
+    var infos = _result.infos
+    function has(_name) { return infos[_name] !== undefined && infos[_name] !== null && infos[_name] !== '' }
+    function value(_name) { return has(_name) ? String(infos[_name]) : '' }
+    function on(_name) { return Number(value(_name)) == 1 }
+    function measure(_name, _unit, _digits) { return has(_name) ? Number(infos[_name]).toLocaleString('fr-FR', { maximumFractionDigits: _digits || 0 }) + ' ' + _unit : '' }
+    function euros(_name) { return has(_name) ? number(Number(infos[_name]), 2) + ' €' : '' }
+    function choice(_name, _yes, _no) { return has(_name) ? (on(_name) ? _yes : _no) : '' }
+    function length(_name) { return Number(value(_name)) > 0 ? duration(Number(value(_name)) * 60) : '' }
+    function join(_values) { return _values.filter(Boolean).join(' · ') }
+
+    var photo = byId('photo')
+    var picture = _result.picture || 'plugins/epeugeot/desktop/images/car.svg'
+    photo.onerror = function () { photo.hidden = true }
+    if (photo.getAttribute('src') != picture) {
+      photo.hidden = false
+      photo.src = picture
+    }
+    var level = Math.max(0, Math.min(100, Number(value('battery_level'))))
+    var limit = Number(value('charge_limit')) || 100
+    byId('level').textContent = has('battery_level') ? level + ' %' : '–'
+    byId('autonomy').textContent = measure('autonomy', 'km')
+    byId('fill').style.width = level + '%'
+    byId('fill').className = level <= 10 ? 'epCritical' : level <= 25 ? 'epLow' : ''
+    byId('mark').style.display = limit < 100 ? '' : 'none'
+    byId('mark').style.left = limit + '%'
+    var end = value('charging_end').split(' ').pop()
+    byId('state').textContent = on('charging') ? '{{En charge}}' + (end ? ' · {{fin}} ' + end : '')
+      : on('moving') ? join(['{{En route}}', Number(value('speed')) > 0 ? measure('speed', 'km/h') : ''])
+      : on('ignition') ? '{{Contact mis}}'
+      : on('plugged') && on('charge_scheduled') ? '{{Branchée}} · {{charge}} ' + value('charge_plan').toLowerCase()
+      : on('plugged') ? value('charge_plan') || '{{Branchée, pas en charge}}'
+      : has('battery_level') ? '{{Stationnée}}' : '{{En attente des données}}'
+    byId('state').className = on('moving') && !on('charging') ? 'epMoving' : ''
+    byId('updated').textContent = join([has('updated_at') ? '{{Données du}} ' + value('updated_at') : '', has('online') && !on('online') ? '{{Peugeot injoignable}}' : ''])
+
+    var open = [['door_driver', '{{conducteur}}'], ['door_passenger', '{{passager}}'], ['door_rear_left', '{{arrière gauche}}'], ['door_rear_right', '{{arrière droite}}'],
+      ['door_trunk', '{{coffre}}'], ['door_rear_window', '{{lunette}}'], ['door_roof_window', '{{toit}}']].filter(function (door) { return on(door[0]) }).map(function (door) { return door[1] })
+    var opened = Number(value('doors_open')) > 0
+    var alerts = Number(value('alerts')) > 0
+    // Une ligne : symbole, nom, valeur, à signaler
+    var cards = [
+      ['fa-charging-station', '{{Charge}}', [
+        ['fa-plug', '{{Prise}}', choice('plugged', '{{Branchée}}', '{{Non branchée}}')],
+        ['fa-info-circle', '{{État}}', value('charging_status')],
+        ['fa-bolt', '{{Vitesse de charge}}', on('charging') ? measure('charging_rate', 'km/h') : ''],
+        ['fa-hourglass-half', '{{Temps restant}}', on('charging') ? length('charging_remaining') : ''],
+        ['fa-calendar-check', '{{Départ de la charge}}', on('plugged') && !on('charging') ? value('charge_plan') : ''],
+        ['fa-clock', '{{Heure réglée}}', value('charge_start_time')],
+        ['fa-battery-three-quarters', '{{Limite de charge}}', has('charge_limit') ? (limit < 100 ? limit + ' %' : '{{Sans limite}}') : ''],
+        ['fa-moon', '{{Arrêt en fin d\'heures creuses}}', on('offpeak_stop') ? value('offpeak_stop_at').replace(' ', ' {{à}} ') : ''],
+        ['fa-history', '{{Dernière recharge}}', join([measure('last_charge_energy', 'kWh', 1), euros('last_charge_cost')])]
+      ]],
+      ['fa-battery-half', '{{Batterie et climatisation}}', [
+        ['fa-battery-half', '{{Énergie batterie}}', measure('battery_energy', 'kWh', 1)],
+        ['fa-heartbeat', '{{Santé batterie}}', measure('battery_soh', '%')],
+        ['fa-car-battery', '{{Batterie 12 V}}', measure('battery_12v', '%')],
+        ['fa-fan', '{{Climatisation}}', choice('precond', '{{En marche}}', '{{Arrêtée}}')],
+        ['fa-thermometer-half', '{{Température extérieure}}', measure('outside_temp', '°C', 1)]
+      ]],
+      ['fa-lock', '{{Portes et sécurité}}', [
+        [on('locked') ? 'fa-lock' : 'fa-lock-open', '{{Verrouillage}}', choice('locked', '{{Verrouillée}}', '{{Déverrouillée}}')],
+        [opened ? 'fa-door-open' : 'fa-door-closed', '{{Ouvertures}}', has('doors_open') ? (opened ? open.join(', ') || value('doors_open') + ' {{ouverte(s)}}' : '{{Tout est fermé}}') : '', opened],
+        ['fa-shield-alt', '{{Alarme}}', choice('alarm', '{{Active}}', '{{Inactive}}')]
+      ]],
+      ['fa-road', '{{Conduite}}', [
+        ['fa-key', '{{Contact}}', choice('ignition', '{{Mis}}', '{{Coupé}}')],
+        [on('at_home') ? 'fa-home' : 'fa-map-marker-alt', '{{Lieu}}', has('at_home') ? (on('at_home') ? '{{À la maison}}' : '{{À}} ' + measure('home_distance', 'km', 1) + ' {{de la maison}}') : ''],
+        ['fa-road', '{{Compteur}}', measure('mileage', 'km')],
+        ['fa-calendar-alt', '{{Distance du mois}}', measure('month_distance', 'km')],
+        ['fa-route', '{{Dernier trajet}}', join([measure('trip_distance', 'km', 1), length('trip_duration')])],
+        ['fa-leaf', '{{Consommation du dernier trajet}}', measure('trip_consumption', 'kWh/100 km', 1)]
+      ]],
+      ['fa-coins', '{{Coût des recharges}}', [
+        ['fa-calendar-alt', '{{Ce mois}}', euros('month_cost')],
+        ['fa-home', '{{Ce mois, maison}}', join([euros('month_home_cost'), measure('month_home_energy', 'kWh', 1)])],
+        ['fa-calendar', '{{Cette année}}', euros('year_cost')],
+        ['fa-home', '{{Cette année, maison}}', euros('year_home_cost')]
+      ]],
+      ['fa-wrench', '{{Entretien et alertes}}', [
+        ['fa-exclamation-triangle', '{{Alertes}}', has('alerts') ? (alerts ? value('alerts_list') || value('alerts') : '{{Aucune}}') : '', alerts],
+        ['fa-wrench', '{{Entretien dans}}', join([measure('maintenance_km', 'km'), measure('maintenance_days', '{{jours}}')])],
+        ['fa-clipboard-check', '{{Contrôle technique}}', value('inspection_date'), has('inspection_days') && Number(value('inspection_days')) <= 30],
+        ['fa-paper-plane', '{{Dernière commande}}', value('command_status')]
+      ]]
+    ]
+    var box = byId('details')
+    box.textContent = ''
+    cards.forEach(function (card) {
+      var lines = card[2].filter(function (line) { return line[2] !== '' })
+      if (!lines.length) return
+      var node = box.appendChild(element('div', null, 'epCard'))
+      var title = node.appendChild(element('h4'))
+      title.appendChild(element('i', null, 'fas ' + card[0]))
+      title.appendChild(document.createTextNode(' ' + card[1]))
+      lines.forEach(function (line) {
+        var row = node.appendChild(element('div', null, 'epLine' + (line[3] ? ' epWarn' : '')))
+        row.appendChild(element('i', null, 'fas ' + line[0]))
+        row.appendChild(element('span', line[1]))
+        row.appendChild(element('strong', line[2]))
+      })
+    })
+  }
+
   /* ---------------------------------- Actions --------------------------------- */
 
-  var tabs = ['Months', 'Trips', 'Charges']
+  var tabs = ['Months', 'Trips', 'Charges', 'Vehicle']
 
   function press(_group, _button) {
     _group.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', button == _button) })
@@ -774,9 +891,18 @@
     try { sessionStorage.setItem('epeugeotTab', _name) } catch (e) { /* stockage refusé par le navigateur */ }
     // Une carte dessinée dans un onglet fermé n'a pas de taille
     if (_name == 'Trips' && data) drawMap()
+    if (_name == 'Vehicle') loadVehicle()
   }
 
-  byId('vehicle').addEventListener('change', load)
+  byId('vehicle').addEventListener('change', function () {
+    load()
+    if (!byId('pageVehicle').hidden) loadVehicle()
+  })
+  // Onglet Véhicule ouvert : ses valeurs sont relues chaque minute
+  var timer = setInterval(function () {
+    if (!panel.isConnected) return clearInterval(timer)
+    if (!byId('pageVehicle').hidden && !document.hidden) loadVehicle(true)
+  }, 60000)
   byId('period').addEventListener('click', function (event) {
     var button = event.target.closest('button')
     if (!button) return
@@ -900,6 +1026,6 @@
   window.initEpeugeotPanel = function (_id) {
     if (!_id || byId('vehicle').value == _id || !Array.from(byId('vehicle').options).some(function (option) { return option.value == _id })) return
     byId('vehicle').value = _id
-    load()
+    byId('vehicle').dispatchEvent(new Event('change'))
   }
 })()

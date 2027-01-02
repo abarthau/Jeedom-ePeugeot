@@ -117,6 +117,12 @@ $html = $car->toHtml();
 check('tuile : textes sans accolades', strpos($html, '{{') === false && strpos($html, 'Données du') !== false);
 check('tuile : bandeau de conduite avec la vitesse', strpos($html, 'class="epDrive"') !== false && in_array('speed', epeugeot::TILE_INFOS));
 check('tuile : photo et panneau', strpos($html, 'example.test') !== false && strpos($html, 'p=panel&eq_id=' . $car->getId()) !== false);
+$details = json_decode(json_encode($car->details()), true);
+check('onglet Véhicule : valeurs du widget complet', isset($details['infos']['battery_level'], $details['infos']['updated_at']) && !isset($details['infos']['latitude']) && array_keys($details) == array('infos', 'picture'));
+$panelJs = file_get_contents(__DIR__ . '/../desktop/js/panel.js');
+check('onglet Véhicule : aucune information oubliée', array_values(array_filter(array_merge(epeugeot::WIDGET_INFOS, epeugeot::FULL_INFOS), function ($_name) use ($panelJs) {
+  return strpos($panelJs, "'" . $_name . "'") === false;
+})) == array());
 $phone = $car->toHtml('mobile');
 check('tuile mobile : ouvre le panneau mobile', strpos($phone, 'data-page="panel" data-plugin="epeugeot" data-option="' . $car->getId() . '"') !== false && strpos($phone, 'v=d&m=epeugeot&p=panel') === false);
 $info = json_decode(file_get_contents(__DIR__ . '/../plugin_info/info.json'), true);

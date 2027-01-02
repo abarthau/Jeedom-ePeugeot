@@ -494,6 +494,14 @@ class epeugeot extends eqLogic {
     return $this->renderTile($_version, $replace, $data, 'epeugeot_widget');
   }
 
+  /** Dernières valeurs du véhicule pour l'onglet Véhicule du panneau : celles du widget complet, sans les commandes. */
+  public function details() {
+    $data = $this->tileData(array_merge(self::WIDGET_INFOS, self::FULL_INFOS), array());
+    return array('infos' => (object) array_map(function ($_info) {
+      return $_info['value'];
+    }, $data['infos']), 'picture' => $data['picture']);
+  }
+
   /** Véhicules actifs, sans l'équipement du compte de recharge ni les widgets. */
   public static function vehicles() {
     return array_values(array_filter(eqLogic::byType(__CLASS__, true), function ($_eqLogic) {

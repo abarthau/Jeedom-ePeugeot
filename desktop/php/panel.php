@@ -98,6 +98,27 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   #ep_panel .epMark { font-size: 10px; opacity: .7; margin-left: 4px; }
   #ep_panel td input, #ep_panel td select { height: 26px; padding: 2px 4px; }
   #ep_panel td input { width: 76px; text-align: right; display: inline-block; }
+  #ep_panel .epVehicle { display: flex; align-items: center; gap: 24px; margin-bottom: 14px; }
+  #ep_panel .epVehicle[hidden], #ep_panel .epVehicle img[hidden] { display: none; }
+  #ep_panel .epVehicle img { flex: none; width: 220px; max-height: 130px; object-fit: contain; }
+  #ep_panel .epVehicle > div { flex: 1; min-width: 0; }
+  #ep_panel .epVehicleTop { display: flex; align-items: baseline; justify-content: space-between; }
+  #ep_panel .epVehicleTop b { font-size: 30px; }
+  #ep_panel .epVehicleTop span { font-size: 20px; }
+  #ep_panel .epGauge { position: relative; height: 12px; margin: 6px 0 8px; overflow: hidden; border-radius: 6px; background: rgba(128, 128, 128, .3); }
+  #ep_panel .epGauge div { height: 100%; border-radius: 6px; background: #2f9e58; }
+  #ep_panel .epGauge div.epLow { background: #d9822b; }
+  #ep_panel .epGauge div.epCritical { background: #c9302c; }
+  #ep_panel .epGauge i { position: absolute; top: 0; bottom: 0; width: 2px; background: currentColor; }
+  #ep_state.epMoving { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #1f6fd1; color: #fff; font-weight: bold; }
+  #ep_panel .epDetails { columns: 3 320px; column-gap: 14px; }
+  #ep_panel .epDetails .epCard { break-inside: avoid; margin-bottom: 14px; }
+  #ep_panel .epDetails h4 { margin: 0 0 4px; font-size: 15px; font-weight: bold; }
+  #ep_panel .epLine { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; border-top: 1px solid var(--ep-line); }
+  #ep_panel .epLine i { flex: none; width: 20px; text-align: center; opacity: .7; }
+  #ep_panel .epLine span { flex: 1; }
+  #ep_panel .epLine strong { max-width: 62%; text-align: right; font-weight: bold; overflow-wrap: anywhere; }
+  #ep_panel .epLine.epWarn i, #ep_panel .epLine.epWarn strong { color: #d9534f; opacity: 1; }
   @media (max-width: 1350px) {
     #ep_panel .epSplit { grid-template-columns: 1fr; }
     #ep_map { height: 400px; }
@@ -107,8 +128,13 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
   }
   @media (max-width: 600px) {
     #ep_panel { padding: 8px 4px 30px; }
-    #ep_panel .epTabs button { flex: 1; padding: 9px 4px; }
-    #ep_panel .epTabs i { display: none; }
+    #ep_panel .epTabs { gap: 0; }
+    #ep_panel .epTabs button { flex: 1; min-width: 0; padding: 7px 2px; font-size: 13px; }
+    #ep_panel .epTabs i { display: block; margin-bottom: 3px; font-size: 18px; }
+    /* Ces nombres sont déjà dans les tuiles du haut */
+    #ep_panel .epTabs .epCount { display: none; }
+    #ep_panel .epVehicle { flex-direction: column; align-items: stretch; gap: 8px; }
+    #ep_panel .epVehicle img { align-self: center; }
     #ep_map { height: 320px; }
     /* Un trajet ou une recharge par fiche : autant de colonnes ne tiennent pas sur un téléphone */
     #ep_pageTrips thead, #ep_pageCharges thead { display: none; }
@@ -168,6 +194,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
       <button data-role="none" type="button" role="tab" id="ep_tabMonths" aria-controls="ep_pageMonths" aria-selected="true"><i class="fas fa-chart-bar"></i> {{Bilans}}</button>
       <button data-role="none" type="button" role="tab" id="ep_tabTrips" aria-controls="ep_pageTrips" aria-selected="false"><i class="fas fa-route"></i> {{Trajets}} <span class="epCount"></span></button>
       <button data-role="none" type="button" role="tab" id="ep_tabCharges" aria-controls="ep_pageCharges" aria-selected="false"><i class="fas fa-charging-station"></i> {{Recharges}} <span class="epCount"></span></button>
+      <button data-role="none" type="button" role="tab" id="ep_tabVehicle" aria-controls="ep_pageVehicle" aria-selected="false"><i class="fas fa-car-side"></i> {{Véhicule}}</button>
     </div>
 
     <div role="tabpanel" id="ep_pageMonths" aria-labelledby="ep_tabMonths">
@@ -238,6 +265,19 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
           </form>
         </details>
       <?php } ?>
+    </div>
+
+    <div role="tabpanel" id="ep_pageVehicle" aria-labelledby="ep_tabVehicle" hidden>
+      <div class="epCard epVehicle">
+        <img id="ep_photo" alt="" referrerpolicy="no-referrer">
+        <div>
+          <div class="epVehicleTop"><b id="ep_level"></b><span id="ep_autonomy"></span></div>
+          <div class="epGauge"><div id="ep_fill"></div><i id="ep_mark"></i></div>
+          <div id="ep_state"></div>
+          <div class="epKind" id="ep_updated"></div>
+        </div>
+      </div>
+      <div class="epDetails" id="ep_details"></div>
     </div>
 
     <div role="tabpanel" id="ep_pageTrips" aria-labelledby="ep_tabTrips" hidden>

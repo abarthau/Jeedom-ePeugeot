@@ -60,11 +60,15 @@ Les cinq cases résument la période :
 | Coût des recharges | Prix de ces kWh, à la maison et dans les services. |
 | Coût pour 100 km | Coût des recharges divisé par la distance. Sur une période courte, il varie beaucoup : une recharge peut servir à des trajets d'une autre période. |
 
-Trois onglets donnent ensuite le détail : **Bilans** (graphiques et tableau, sur la durée de votre choix), **Trajets** (carte et liste ; cliquez sur un trajet pour ne voir que lui) et **Recharges** (lieu, énergie et coût, à corriger si besoin).
+Quatre onglets donnent ensuite le détail : **Bilans** (graphiques et tableau, sur la durée de votre choix), **Trajets** (carte et liste ; cliquez sur un trajet pour ne voir que lui), **Recharges** (lieu, énergie et coût, à corriger si besoin) et **Véhicule** (état actuel de la voiture).
 
 ![L'onglet Bilans](../images/balance.png)
 
 ![L'onglet Trajets, avec la carte](../images/panel.png)
+
+L'onglet **Véhicule** montre les dernières valeurs connues : charge, batterie, portes, conduite, coûts et entretien. La période choisie en haut de la page ne les change pas. Elles sont relues chaque minute tant que l'onglet est ouvert. Une information que votre voiture n'envoie pas n'est pas affichée.
+
+![L'onglet Véhicule](../images/vehicle.png)
 
 Dans la liste des trajets :
 

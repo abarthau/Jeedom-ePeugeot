@@ -56,7 +56,7 @@ Le widget se choisit dans l'interface, avec un aperçu immédiat :
 
 Le panneau s'ouvre aussi sur téléphone, dans l'application Jeedom :
 
-<p align="center"><img src="docs/images/mobile.png" width="700" alt="Le panneau sur téléphone : bilans, trajets et recharges"></p>
+<p align="center"><img src="docs/images/mobile.png" width="860" alt="Le panneau sur téléphone : bilans, trajets, recharges et véhicule"></p>
 
 ### Des commandes rangées et expliquées
 

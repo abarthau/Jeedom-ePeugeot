@@ -50,6 +50,10 @@ try {
     ));
   }
 
+  if (init('action') == 'vehicle') {
+    ajax::success($eqLogic->details());
+  }
+
   if (init('action') == 'report') {
     ajax::success(epeugeotHistory::report($id));
   }
