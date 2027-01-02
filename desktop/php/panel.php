@@ -6,6 +6,7 @@ $eqLogics = array_values(array_filter(epeugeot::vehicles(), function ($_eqLogic)
   return $_eqLogic->hasRight('r');
 }));
 $isAdmin = isConnect('admin');
+$mobile = !empty($epMobile); // inclus par mobile/html/panel.html
 
 // Page d'accueil choisie dans le profil, comme le logo de Jeedom. Ce panneau peut lui-même être cette page
 $home = explode('::', $_SESSION['user']->getOptions('homePage', 'core::dashboard'));
@@ -106,19 +107,42 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
     #ep_panel .epTabs button { flex: 1; padding: 9px 4px; }
     #ep_panel .epTabs i { display: none; }
     #ep_map { height: 320px; }
+    /* Une recharge par fiche : neuf colonnes ne tiennent pas sur un téléphone */
+    #ep_pageCharges thead { display: none; }
+    #ep_pageCharges table, #ep_charges { display: block; }
+    #ep_charges tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; padding: 10px 2px; border-bottom: 1px solid var(--ep-line); }
+    #ep_panel #ep_charges td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; }
+    #ep_panel #ep_charges td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; opacity: .7; }
+    #ep_panel #ep_charges td:empty { display: none; }
+    #ep_panel #ep_charges td.epEmpty, #ep_panel #ep_charges td.epPlace { grid-column: 1 / -1; }
+    #ep_panel #ep_charges td select { max-width: 100%; }
   }
+  /* Version mobile de Jeedom : sans Bootstrap, les boutons et les champs ont besoin de leur propre apparence */
+  #ep_panel.epMobile { font-size: 14px; line-height: 1.4; text-shadow: none; }
+  #ep_panel.epMobile button { width: auto; min-width: 0; height: auto; margin: 0; box-shadow: none; text-shadow: none; text-transform: none; font-family: inherit; line-height: 1.4; }
+  #ep_panel.epMobile .epPeriods { gap: 6px; }
+  #ep_panel.epMobile .epPeriods button { border: 1px solid var(--ep-line); border-radius: 16px; padding: 6px 12px; }
+  #ep_panel.epMobile .epCard { background: rgba(128, 128, 128, .08); }
+  #ep_panel.epMobile .form-control { box-sizing: border-box; height: 34px; padding: 4px 8px; border: 1px solid var(--ep-line); border-radius: 4px; background: transparent; color: inherit; font: inherit; }
+  #ep_panel.epMobile .form-control option { color: #222; background: #fff; }
+  #ep_panel.epMobile .epFields .form-control { width: 100%; }
+  #ep_panel.epMobile .btn { display: inline-block; padding: 7px 12px; border: 1px solid var(--ep-line); border-radius: 4px; color: inherit; font-weight: normal; text-decoration: none; cursor: pointer; }
+  #ep_panel.epMobile .btn-success { background: #3c8a3f; border-color: #3c8a3f; color: #fff; }
+  #ep_panel.epMobile a.btn-xs { padding: 4px 10px; }
 </style>
-<div id="ep_panel" data-admin="<?php echo $isAdmin ? 1 : 0; ?>">
+<div id="ep_panel" class="<?php echo $mobile ? 'epMobile' : ''; ?>" data-admin="<?php echo $isAdmin ? 1 : 0; ?>">
   <div class="epFilters">
-    <?php if ($isAdmin) { ?>
+    <?php if ($isAdmin && !$mobile) { ?>
       <a class="btn btn-default btn-sm" href="index.php?v=d&m=epeugeot&p=epeugeot"><i class="fas fa-arrow-left"></i> {{Retour au plugin}}</a>
     <?php } ?>
+    <?php if (!$mobile) { ?>
     <a class="btn btn-default btn-sm noOnePageLoad" href="<?php echo htmlspecialchars($homeLink, ENT_QUOTES); ?>"><i class="fas fa-home"></i> {{Accueil}}</a>
+    <?php } ?>
   <?php if (count($eqLogics) == 0) { ?>
   </div>
     <div class="epEmpty">{{Aucun véhicule actif.}}</div>
   <?php } else { ?>
-      <select class="form-control" id="ep_vehicle" aria-label="{{Véhicule}}" <?php echo count($eqLogics) == 1 ? 'style="display:none;"' : ''; ?>>
+      <select data-role="none" class="form-control" id="ep_vehicle" aria-label="{{Véhicule}}" <?php echo count($eqLogics) == 1 ? 'style="display:none;"' : ''; ?>>
         <?php
         foreach ($eqLogics as $eqLogic) {
           $selected = init('eq_id') == $eqLogic->getId() ? ' selected' : '';
@@ -128,19 +152,19 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
       </select>
       <div class="epPeriods" id="ep_period" role="group" aria-label="{{Période}}">
         <?php foreach (array('7' => '{{7 jours}}', '30' => '{{30 jours}}', 'month' => '{{Ce mois}}', 'previous' => '{{Mois dernier}}', 'year' => '{{Cette année}}', 'all' => '{{Tout}}', 'custom' => '{{Dates au choix}}') as $period => $text) { ?>
-          <button type="button" data-period="<?php echo $period; ?>" aria-pressed="<?php echo $period == '30' ? 'true' : 'false'; ?>"><?php echo $text; ?></button>
+          <button data-role="none" type="button" data-period="<?php echo $period; ?>" aria-pressed="<?php echo $period == '30' ? 'true' : 'false'; ?>"><?php echo $text; ?></button>
         <?php } ?>
       </div>
-      <span id="ep_dates" style="display:none;">{{du}} <input type="date" class="form-control" id="ep_from" aria-label="{{Du}}">
-        {{au}} <input type="date" class="form-control" id="ep_to" aria-label="{{Au}}" title="{{Vide : jusqu'à aujourd'hui}}"></span>
+      <span id="ep_dates" style="display:none;">{{du}} <input data-role="none" type="date" class="form-control" id="ep_from" aria-label="{{Du}}">
+        {{au}} <input data-role="none" type="date" class="form-control" id="ep_to" aria-label="{{Au}}" title="{{Vide : jusqu'à aujourd'hui}}"></span>
       <span class="epRange" id="ep_range"></span>
     </div>
     <div class="epTiles" id="ep_tiles"></div>
     <div class="epNotes" id="ep_notes"></div>
     <div class="epTabs" role="tablist">
-      <button type="button" role="tab" id="ep_tabMonths" aria-controls="ep_pageMonths" aria-selected="true"><i class="fas fa-chart-bar"></i> {{Bilans}}</button>
-      <button type="button" role="tab" id="ep_tabTrips" aria-controls="ep_pageTrips" aria-selected="false"><i class="fas fa-route"></i> {{Trajets}} <span class="epCount"></span></button>
-      <button type="button" role="tab" id="ep_tabCharges" aria-controls="ep_pageCharges" aria-selected="false"><i class="fas fa-charging-station"></i> {{Recharges}} <span class="epCount"></span></button>
+      <button data-role="none" type="button" role="tab" id="ep_tabMonths" aria-controls="ep_pageMonths" aria-selected="true"><i class="fas fa-chart-bar"></i> {{Bilans}}</button>
+      <button data-role="none" type="button" role="tab" id="ep_tabTrips" aria-controls="ep_pageTrips" aria-selected="false"><i class="fas fa-route"></i> {{Trajets}} <span class="epCount"></span></button>
+      <button data-role="none" type="button" role="tab" id="ep_tabCharges" aria-controls="ep_pageCharges" aria-selected="false"><i class="fas fa-charging-station"></i> {{Recharges}} <span class="epCount"></span></button>
     </div>
 
     <div role="tabpanel" id="ep_pageMonths" aria-labelledby="ep_tabMonths">
@@ -199,13 +223,13 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
           <form class="epCard epEntry" id="ep_entry">
             <div>{{Une valeur saisie remplace celle du mois. Une case vide garde la valeur calculée par le plugin, affichée en gris.}}</div>
             <div class="epFields">
-              <label>{{Mois}}<select class="form-control" id="ep_entryMonth"></select></label>
-              <label>{{Année}}<select class="form-control" id="ep_entryYear"></select></label>
+              <label>{{Mois}}<select data-role="none" class="form-control" id="ep_entryMonth"></select></label>
+              <label>{{Année}}<select data-role="none" class="form-control" id="ep_entryYear"></select></label>
               <?php foreach (array('distance' => '{{Distance (km)}}', 'rate' => 'kWh/100 km', 'home_kwh' => '{{Maison (kWh)}}', 'home' => '{{Maison (€)}}', 'away_kwh' => '{{Services (kWh)}}', 'away' => '{{Services (€)}}') as $key => $label) { ?>
-                <label><?php echo $label; ?><input class="form-control" inputmode="decimal" autocomplete="off" data-key="<?php echo $key; ?>"></label>
+                <label><?php echo $label; ?><input data-role="none" class="form-control" inputmode="decimal" autocomplete="off" data-key="<?php echo $key; ?>"></label>
               <?php } ?>
             </div>
-            <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> {{Enregistrer ce mois}}</button>
+            <button data-role="none" type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> {{Enregistrer ce mois}}</button>
             <a class="btn btn-default btn-sm" id="ep_entryCancel"><i class="fas fa-times"></i> {{Annuler}}</a>
             <a class="btn btn-default btn-sm" id="ep_entryClear"><i class="fas fa-undo"></i> {{Revenir aux valeurs calculées}}</a>
           </form>
@@ -243,12 +267,12 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
         <div>{{Facturé : prix donné par le service de recharge. Mesuré : énergie lue sur le compteur de votre prise, multipliée par votre tarif. Estimé : énergie calculée d'après la batterie (signalée par « ≈ ») ou donnée par la borne, multipliée par votre tarif. Saisi : prix corrigé à la main.}}</div>
       </details>
     </div>
-    <?php if ($isAdmin) { ?>
+    <?php if ($isAdmin && !$mobile) { ?>
       <details id="ep_import" style="margin-top:16px;">
         <summary>{{Importer des trajets ou des recharges (fichier CSV)}}</summary>
         <div style="margin-top:6px;">
           <p class="epHelp">{{Export de l'application Peugeot, d'un service de recharge, ou votre propre tableau. Seul ce qui manque est ajouté, après votre accord.}}</p>
-          <input type="file" id="ep_csv" accept=".csv,.txt,text/csv" aria-label="{{Fichier CSV}}">
+          <input data-role="none" type="file" id="ep_csv" accept=".csv,.txt,text/csv" aria-label="{{Fichier CSV}}">
           <div id="ep_importResult" aria-live="polite" style="margin-top:8px;"></div>
           <a class="btn btn-default btn-sm" id="ep_importRemove" style="display:none;margin-top:8px;"><i class="fas fa-trash"></i> {{Retirer ce qui vient d'un fichier}}</a>
         </div>

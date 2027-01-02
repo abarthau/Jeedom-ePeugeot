@@ -1,0 +1,10 @@
+<?php
+/* This file is part of the Jeedom plugin epeugeot.
+ * Licensed under the GNU General Public License v3 or later.
+ *
+ * Panneau pour téléphone et application Jeedom : le même que sur ordinateur, sans ce qui n'existe pas sur mobile.
+ */
+// Contrairement à la version pour ordinateur, Jeedom n'ouvre pas la session avant d'inclure une page mobile
+include_file('core', 'authentification', 'php');
+$epMobile = true;
+require __DIR__ . '/../../desktop/php/panel.php';

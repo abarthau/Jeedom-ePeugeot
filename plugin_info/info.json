@@ -15,6 +15,7 @@
   "hasDependency": true,
   "hasOwnDeamon": true,
   "display": "panel",
+  "mobile": "panel",
   "maxDependancyInstallTime": 10,
   "documentation": "https://abarthau.github.io/Jeedom-ePeugeot/#language#/",
   "changelog": "https://abarthau.github.io/Jeedom-ePeugeot/#language#/changelog",

@@ -74,6 +74,18 @@ Trois onglets donnent ensuite le détail : **Bilans** (graphiques et tableau, su
 - **Autonomie** : dans la liste des recharges, elle est donnée par la voiture, au début et à la fin. Pour les recharges d'avant la version 1.3.6, elle vient de l'historique de Jeedom, à quelques kilomètres près. Un tiret indique qu'elle n'est pas connue.
 - **Recharges** : elles sont repérées à partir de l'état du véhicule. Peugeot ne fournit pas la liste des recharges passées : celles d'avant l'installation viennent de votre service de recharge, et celles de la maison sont calculées par mois (voir ci-dessous).
 
+### Sur téléphone
+
+![Le panneau sur téléphone](../images/mobile.png)
+
+Le panneau s'ouvre aussi dans la version mobile de Jeedom et dans l'application Jeedom :
+
+- en touchant la photo de la voiture sur la tuile ;
+- par le menu de Jeedom mobile, dans la liste des plugins ;
+- dans l'application, en l'ajoutant à votre menu : choisissez le panneau **e-Peugeot**. S'il n'apparaît pas, fermez puis rouvrez l'application.
+
+La case **Afficher le panneau mobile**, dans la configuration du plugin, doit être cochée. Elle l'est au départ. Tout est disponible, sauf l'import de fichiers, réservé à l'ordinateur.
+
 ### Maison ou service de recharge
 
 À chaque relevé du compte de recharge, ou après l'ajout d'un fichier CSV, le plugin compare les recharges :

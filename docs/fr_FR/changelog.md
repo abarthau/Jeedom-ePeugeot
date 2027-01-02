@@ -2,6 +2,7 @@
 
 ## 1.3.6
 
+- **Panneau sur téléphone** : il est maintenant accessible dans la version mobile de Jeedom et dans l'application, avec un affichage adapté aux petits écrans.
 - Panneau : le tableau des recharges montre aussi l'**autonomie** avant et après chaque recharge. Pour les anciennes recharges, elle est reprise de l'historique de Jeedom quand il existe.
 - **Économies par rapport au carburant** : le prix du litre peut suivre le **prix moyen de chaque mois en France**, publié par l'Insee (gazole, SP95-E10 ou SP95). Vous pouvez aussi garder vos propres prix.
 

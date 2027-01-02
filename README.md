@@ -54,6 +54,10 @@ Le widget se choisit dans l'interface, avec un aperçu immédiat :
 
 <p align="center"><img src="docs/images/balance.png" width="800" alt="Onglet Bilans : distance, coûts, consommation et température, économies, heures creuses, santé de la batterie"></p>
 
+Le panneau s'ouvre aussi sur téléphone, dans l'application Jeedom :
+
+<p align="center"><img src="docs/images/mobile.png" width="700" alt="Le panneau sur téléphone : bilans, trajets et recharges"></p>
+
 ### Des commandes rangées et expliquées
 
 <p align="center"><img src="docs/images/commands.png" width="800" alt="Les commandes du véhicule réparties en onglets par thème"></p>

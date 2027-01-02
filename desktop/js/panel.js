@@ -28,10 +28,13 @@
       data: _data,
       dataType: 'json',
       error: function (request, status, error) {
+        if (!panel.isConnected) return
         handleAjaxError(request, status, error)
         if (_failure) _failure()
       },
       success: function (answer) {
+        // Page mobile quittée avant la réponse
+        if (!panel.isConnected) return
         if (answer.state != 'ok') {
           $.fn.showAlert({ message: answer.result, level: 'danger' })
           if (_failure) _failure()
@@ -289,7 +292,7 @@
     byId('tabTrips').querySelector('.epCount').textContent = '(' + data.trips.length + ')'
     byId('tabCharges').querySelector('.epCount').textContent = '(' + data.charges.length + ')'
     byId('all').style.display = 'none'
-    if (isAdmin) byId('importRemove').style.display = data.imported.trips + data.imported.charges + data.imported.readings > 0 ? '' : 'none'
+    if (byId('import')) byId('importRemove').style.display = data.imported.trips + data.imported.charges + data.imported.readings > 0 ? '' : 'none'
     displayTrips()
     displayCharges()
     displayMonths()
@@ -342,6 +345,7 @@
   function displayCharges() {
     var body = byId('charges')
     body.textContent = ''
+    var labels = Array.from(body.parentNode.querySelectorAll('thead th')).map(function (cell) { return cell.textContent })
     var kinds = { real: '{{facturé}}', manual: '{{saisi}}', estimated: '{{estimé}}' }
     data.charges.forEach(function (charge) {
       var row = body.appendChild(element('tr'))
@@ -396,6 +400,10 @@
       row.appendChild(element('td', '≈ ' + number(month.guess_kwh, 1) + ' kWh', 'epNum'))
       row.appendChild(element('td', (month.guess ? number(month.guess, 2) : '–') + ' €', 'epNum')).appendChild(element('span', ' {{estimé}}', 'epKind'))
       row.appendChild(element('td'))
+    })
+    // Sur un petit écran, chaque recharge est une fiche : le titre de colonne passe devant la valeur
+    Array.from(body.children).forEach(function (row) {
+      Array.from(row.children).forEach(function (cell, index) { if (labels[index]) cell.dataset.label = labels[index] })
     })
     if (body.children.length == 0) empty(body, 9, '{{Aucune recharge sur cette période.}}')
   }
@@ -842,6 +850,9 @@
       event.preventDefault()
       saveEntry(false)
     })
+  }
+  // L'import de fichiers n'est pas proposé dans la version mobile
+  if (byId('import')) {
     byId('importRemove').addEventListener('click', function () {
       if (!confirm('{{Retirer les trajets et recharges ajoutés par un fichier ? Les recharges d\'un service de recharge restent.}} (' + data.imported.trips + ' {{trajets}}, ' + data.imported.charges + ' {{recharges}})')) return
       call({ action: 'removeImported' }, load)
@@ -870,4 +881,11 @@
   restorePeriod()
   try { view = localStorage.getItem('epeugeotBalance') || view } catch (e) { /* stockage refusé par le navigateur */ }
   applyPeriod()
+
+  /** Appelée par la version mobile de Jeedom, avec le véhicule de la tuile touchée. */
+  window.initEpeugeotPanel = function (_id) {
+    if (!_id || byId('vehicle').value == _id || !Array.from(byId('vehicle').options).some(function (option) { return option.value == _id })) return
+    byId('vehicle').value = _id
+    load()
+  }
 })()

@@ -1425,7 +1425,13 @@ class epeugeot extends eqLogic {
     if (!is_array($replace)) {
       return $replace;
     }
-    return $this->renderTile($_version, $replace, $this->tileData(), 'epeugeot');
+    $html = $this->renderTile($_version, $replace, $this->tileData(), 'epeugeot');
+    if (strpos($_version, 'mobile') !== false) {
+      // Sur téléphone, la photo ouvre le panneau mobile : Jeedom charge lui-même les liens de cette forme
+      $html = str_replace('class="epPhoto" href="index.php?v=d&m=epeugeot&p=panel&eq_id=' . $this->getId() . '"',
+        'class="epPhoto link" href="#" data-page="panel" data-plugin="epeugeot" data-option="' . $this->getId() . '" data-title="' . __('Trajets et recharges', __FILE__) . '"', $html);
+    }
+    return $html;
   }
 
   /** Seules informations envoyées aux pages par la tuile et les widgets : la position du véhicule n'en fait pas partie. */

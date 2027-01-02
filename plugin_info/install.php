@@ -8,7 +8,8 @@ require_once dirname(__FILE__) . '/../core/class/epeugeot.class.php';
 
 function epeugeot_install() {
   epeugeotHistory::createTables();
-  foreach (array('country' => 'FR', 'poll' => 300, 'wake' => 15, 'socketport' => 55137, 'recordPosition' => 1, 'homeRadius' => 200, 'chargeLoss' => 10) as $key => $value) {
+  // Panneau dans le menu mobile et l'application Jeedom, sauf si la case a été décochée
+  foreach (array('displayMobilePanel' => 1, 'country' => 'FR', 'poll' => 300, 'wake' => 15, 'socketport' => 55137, 'recordPosition' => 1, 'homeRadius' => 200, 'chargeLoss' => 10) as $key => $value) {
     if (config::byKey($key, 'epeugeot') === '') {
       config::save($key, $value, 'epeugeot');
     }
