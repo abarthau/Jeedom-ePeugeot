@@ -279,6 +279,12 @@ Infos et actions sont regroupées par thème. Vous pouvez changer leur ordre en 
 
 ![La tuile](../images/tile.png)
 
+Quand la voiture roule, la tuile est entourée de bleu et affiche un bandeau **En route**. À l'arrêt avec le contact, le bandeau indique **Contact mis**. Les réglages de charge reviennent une fois le contact coupé.
+
+![La tuile quand la voiture roule](../images/driving.png)
+
+Peugeot n'envoie pas la conduite en direct : la vitesse est celle du dernier relevé, dont l'heure est indiquée. Le bandeau peut donc apparaître ou disparaître avec quelques minutes de retard.
+
 L'info **Dernière commande** suit chaque ordre : envoyée, réveil du véhicule, réussie, ou la raison de l'échec. La réponse peut prendre deux minutes.
 
 La limite de charge dépend des lectures : la charge peut dépasser le niveau choisi de quelques pour cent. Jeedom et le démon doivent rester allumés.

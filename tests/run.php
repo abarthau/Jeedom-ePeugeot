@@ -115,6 +115,7 @@ check('supprimé, il ne revient pas seul', $service() === false);
 // Tuile
 $html = $car->toHtml();
 check('tuile : textes sans accolades', strpos($html, '{{') === false && strpos($html, 'Données du') !== false);
+check('tuile : bandeau de conduite avec la vitesse', strpos($html, 'class="epDrive"') !== false && in_array('speed', epeugeot::TILE_INFOS));
 check('tuile : photo et panneau', strpos($html, 'example.test') !== false && strpos($html, 'p=panel&eq_id=' . $car->getId()) !== false);
 $phone = $car->toHtml('mobile');
 check('tuile mobile : ouvre le panneau mobile', strpos($phone, 'data-page="panel" data-plugin="epeugeot" data-option="' . $car->getId() . '"') !== false && strpos($phone, 'v=d&m=epeugeot&p=panel') === false);

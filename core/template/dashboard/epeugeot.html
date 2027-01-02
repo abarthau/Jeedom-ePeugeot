@@ -7,6 +7,7 @@
   </div>
   <div class="epTile">
     <a class="epPhoto" href="index.php?v=d&m=epeugeot&p=panel&eq_id=#id#" title="{{Trajets et recharges}}"></a>
+    <div class="epDrive" role="status"><i class="fas fa-car-side"></i><b></b><span></span></div>
     <div class="epMain"><span class="epLevel"></span><span class="epRange"></span></div>
     <div class="epBar"><div class="epFill"></div><div class="epMark"></div></div>
     <div class="epState"></div>
@@ -21,6 +22,17 @@
     .epTile { min-width: 230px; padding: 4px 12px 8px; }
     .epPhoto { display: block; text-align: center; }
     .epPhoto img { max-width: 100%; max-height: 110px; }
+    .epDrive { position: relative; display: none; align-items: center; gap: 8px; margin: 4px 0; padding: 7px 10px 11px; overflow: hidden; border-radius: 6px; background: #1f6fd1; color: #fff; text-align: left; }
+    .epDrive i { font-size: 18px; }
+    .epDrive b { font-size: 16px; white-space: nowrap; }
+    .epDrive span { flex: 1; font-size: 13px; text-align: right; white-space: nowrap; }
+    .epDrive::after { content: ''; position: absolute; left: -24px; right: 0; bottom: 4px; height: 2px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .85) 0 14px, transparent 14px 24px); }
+    .epDriving { outline: 3px solid #1f6fd1; outline-offset: -3px; }
+    .epDriving .epDrive { display: flex; }
+    .epDriving .epState, .epDriving .epLimit, .epDriving .epStop { display: none !important; }
+    .epMoving .epDrive::after { animation: epRoad .7s linear infinite; }
+    @keyframes epRoad { from { transform: translateX(24px); } to { transform: translateX(0); } }
+    @media (prefers-reduced-motion: reduce) { .epMoving .epDrive::after { animation: none; } }
     .epMain { display: flex; align-items: baseline; justify-content: space-between; }
     .epLevel { font-size: 30px; font-weight: bold; line-height: 1.2; }
     .epRange { font-size: 18px; }
@@ -127,6 +139,16 @@
         fill.classList.toggle('epCritical', level <= 10)
         fill.classList.toggle('epCharging', on('charging'))
         find('.epState').textContent = state()
+
+        // Peugeot n'envoie pas la conduite en direct : l'heure du relevé accompagne la vitesse
+        var moving = on('moving')
+        tile.classList.toggle('epMoving', moving)
+        tile.classList.toggle('epDriving', moving || (on('ignition') && !on('charging')))
+        find('.epDrive b').textContent = moving ? '{{En route}}' : '{{Contact mis}}'
+        var drive = []
+        if (moving && Number(value('speed')) > 0) drive.push(Math.round(Number(value('speed'))) + ' km/h')
+        if (value('updated_at') !== '') drive.push('{{à}} ' + value('updated_at').split(' ').pop())
+        find('.epDrive span').textContent = drive.join(' ')
 
         var limit = Number(value('charge_limit')) || 100
         find('.epMark').style.display = limit < 100 ? '' : 'none'

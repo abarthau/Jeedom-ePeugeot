@@ -1436,7 +1436,7 @@ class epeugeot extends eqLogic {
 
   /** Seules informations envoyées aux pages par la tuile et les widgets : la position du véhicule n'en fait pas partie. */
   const TILE_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_remaining', 'charging_end', 'charge_scheduled', 'charge_plan', 'charge_limit', 'plugged',
-    'offpeak_stop', 'offpeak_stop_at', 'moving', 'ignition', 'locked', 'doors_open', 'alerts', 'precond', 'outside_temp', 'at_home', 'home_distance',
+    'offpeak_stop', 'offpeak_stop_at', 'moving', 'ignition', 'speed', 'locked', 'doors_open', 'alerts', 'precond', 'outside_temp', 'at_home', 'home_distance',
     'mileage', 'command_status', 'updated_at', 'online');
   const WIDGET_INFOS = array('battery_level', 'autonomy', 'charging', 'charging_rate', 'charging_remaining', 'charging_end', 'charge_scheduled', 'charge_plan', 'charge_limit', 'plugged', 'offpeak_stop',
     'offpeak_stop_at', 'moving', 'locked', 'precond', 'outside_temp', 'at_home', 'home_distance', 'command_status', 'month_cost', 'month_home_cost');

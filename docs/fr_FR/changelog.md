@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.7
+
+- **Tuile du Dashboard** : quand la voiture roule, un bandeau bleu animé **En route** s'affiche avec la vitesse et l'heure du relevé, et la tuile est entourée de bleu. Les réglages de charge sont masqués pendant ce temps.
+
 ## 1.3.6
 
 - **Panneau sur téléphone** : il est maintenant accessible dans la version mobile de Jeedom et dans l'application, avec un affichage adapté aux petits écrans.
