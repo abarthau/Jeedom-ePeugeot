@@ -33,6 +33,7 @@ try {
     foreach (epeugeotHistory::tariffs() as $tariff) {
       $tariffs[$tariff['id']] = $tariff['name'];
     }
+    $fuel = epeugeotHistory::fuel();
     ajax::success(array(
       'trips' => epeugeotHistory::trips($id, $from, $to),
       'charges' => epeugeotHistory::charges($id, $from, $to),
@@ -44,7 +45,7 @@ try {
       'odometer' => epeugeotHistory::odometer($id),
       'services' => $tariffs,
       'health' => epeugeotHistory::health($id),
-      'fuel' => epeugeotHistory::fuel() !== null,
+      'fuel' => $fuel === null ? null : $fuel['kind'],
       'hours' => isset(epeugeotHistory::tariffs()['home']['hours'], epeugeotHistory::tariffs()['home']['offpeak']),
     ));
   }
@@ -91,6 +92,7 @@ try {
       $result = array('kind' => 'bills') + epeugeotHistory::importCharges($eqLogic, $file['rows'], $service);
     }
     epeugeotHistory::attribute($eqLogic);
+    epeugeotHistory::recoverRanges($eqLogic);
     $eqLogic->storeValues(epeugeotHistory::totals($id));
     ajax::success($result);
   }

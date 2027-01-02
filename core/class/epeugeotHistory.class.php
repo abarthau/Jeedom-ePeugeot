@@ -39,7 +39,7 @@ class epeugeotHistory {
       `mode` VARCHAR(32) NULL, `mileage` DOUBLE NULL, `hidden` INT NOT NULL DEFAULT 0, `service_kind` VARCHAR(16) NULL, `metered` DOUBLE NULL,
       PRIMARY KEY (`id`), UNIQUE (`eqLogic_id`, `ext_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     // Colonnes ajoutées après la première version des tables
-    foreach (array('charge.service_kind' => 'VARCHAR(16)', 'charge.metered' => 'DOUBLE', 'charge.imported' => 'INT', 'trip.from_place' => 'VARCHAR(190)', 'trip.to_place' => 'VARCHAR(190)') as $column => $type) {
+    foreach (array('charge.service_kind' => 'VARCHAR(16)', 'charge.metered' => 'DOUBLE', 'charge.imported' => 'INT', 'charge.range_start' => 'DOUBLE', 'charge.range_end' => 'DOUBLE', 'trip.from_place' => 'VARCHAR(190)', 'trip.to_place' => 'VARCHAR(190)') as $column => $type) {
       list($table, $name) = explode('.', $column);
       try {
         self::query('SELECT `' . $name . '` FROM `epeugeot_' . $table . '` LIMIT 1');
@@ -98,7 +98,7 @@ class epeugeotHistory {
   private static function fingerprint($_id) {
     $version = cache::byKey('epeugeot::version')->getValue('');
     $parts = array($version == '' ? self::renew() : $version, date('Y-m-d'));
-    foreach (array('tariffs', 'fuel', 'chargeLoss', 'publicService', 'evcSynced', 'evcVehicle', 'meterSince' . $_id) as $key) {
+    foreach (array('tariffs', 'fuel', 'fuelAverages', 'chargeLoss', 'publicService', 'evcSynced', 'evcVehicle', 'meterSince' . $_id) as $key) {
       $parts[] = config::byKey($key, self::PLUGIN, '');
     }
     $eqLogic = eqLogic::byId($_id);
@@ -490,15 +490,64 @@ class epeugeotHistory {
 
   /* ---------------------- Comparaison avec une autre voiture --------------------- */
 
-  /** Consommation et prix du carburant choisis : array('rate' => L/100 km, 'prices' => [{from, price}]), ou null. */
+  /** Prix moyens mensuels de vente au détail en métropole (TTC) : numéros des séries de l'Insee */
+  const FUELS = array('gazole' => '000442588', 'sp95e10' => '010596132', 'sp95' => '000849411');
+
+  /**
+   * Consommation et prix du carburant choisis, ou null : array('rate' => L/100 km, 'kind' => clé de FUELS, ou vide pour ses propres prix,
+   * 'prices' => [{from, price}], 'averages' => array(mois => prix)).
+   */
   public static function fuel() {
     $saved = config::byKey('fuel', self::PLUGIN, '');
     $saved = is_string($saved) ? json_decode($saved, true) : $saved;
-    return (is_array($saved) && !empty($saved['rate']) && !empty($saved['prices'])) ? $saved : null;
+    if (!is_array($saved) || empty($saved['rate'])) {
+      return null;
+    }
+    $saved += array('kind' => '', 'prices' => array());
+    $saved['averages'] = $saved['kind'] === '' ? array() : self::averages($saved['kind']);
+    return count($saved[$saved['kind'] === '' ? 'prices' : 'averages']) > 0 ? $saved : null;
   }
 
-  /** $_prices : [{from : « 2026-01-15 » ou vide, price}]. Chaque prix vaut jusqu'au suivant, le premier aussi pour tout ce qui précède. */
-  public static function saveFuel($_rate, $_prices) {
+  /** Prix moyens déjà lus pour un carburant : array(« 2026-11 » => 2.15), du plus ancien au plus récent. */
+  private static function averages($_kind) {
+    $saved = config::byKey('fuelAverages', self::PLUGIN, '');
+    $saved = is_string($saved) ? json_decode($saved, true) : $saved;
+    return isset($saved[$_kind]) && is_array($saved[$_kind]) ? $saved[$_kind] : array();
+  }
+
+  /** Lit sur le site de l'Insee les mois qui manquent. Un prix déjà lu ne change plus : le passé reste le même. */
+  public static function updateAverages($_kind, $_now = null) {
+    $fuels = self::FUELS;
+    $known = self::averages($_kind);
+    $now = $_now === null ? time() : $_now;
+    if (!isset($fuels[$_kind]) || isset($known[date('Y-m', strtotime(date('Y-m-01', $now) . ' -1 month'))])) {
+      return;
+    }
+    $request = new com_http('https://bdm.insee.fr/series/sdmx/data/SERIES_BDM/' . $fuels[$_kind] . '?startPeriod=' . (date('Y', $now) - 11) . '-01');
+    $request->setNoSslCheck(false);
+    $found = array();
+    preg_match_all('/<Obs\b[^>]*>/', (string) $request->exec(15, 2), $lines);
+    foreach ($lines[0] as $line) {
+      if (preg_match('/\bTIME_PERIOD="(\d{4}-\d{2})"/', $line, $period) && preg_match('/\bOBS_VALUE="([\d.]+)"/', $line, $price) && $price[1] > .3 && $price[1] < 10) {
+        $found[$period[1]] = floatval($price[1]);
+      }
+    }
+    if (count($found) == 0) {
+      throw new Exception(__('Le site de l\'Insee n\'a pas donné de prix du carburant', __FILE__));
+    }
+    $all = $known + $found;
+    if (count($all) == count($known)) {
+      return;
+    }
+    ksort($all);
+    $saved = config::byKey('fuelAverages', self::PLUGIN, '');
+    $saved = is_string($saved) ? json_decode($saved, true) : $saved;
+    config::save('fuelAverages', json_encode(array($_kind => $all) + (is_array($saved) ? $saved : array())), self::PLUGIN);
+  }
+
+  /** $_kind : carburant dont le prix moyen en France est suivi, ou vide pour ses propres prix.
+   * $_prices : [{from : « 2026-01-15 » ou vide, price}]. Chaque prix vaut jusqu'au suivant, le premier aussi pour tout ce qui précède. */
+  public static function saveFuel($_rate, $_prices, $_kind = '') {
     if (trim((string) $_rate) === '') {
       config::save('fuel', '', self::PLUGIN);
       return;
@@ -506,6 +555,23 @@ class epeugeotHistory {
     $rate = self::number($_rate);
     if ($rate === null || $rate <= 0 || $rate > 50) {
       throw new Exception(__('Consommation incorrecte : indiquez des litres aux 100 km, par exemple 6,5', __FILE__));
+    }
+    if ($_kind !== '') {
+      if (!array_key_exists($_kind, self::FUELS)) {
+        throw new Exception(__('Carburant inconnu', __FILE__));
+      }
+      try {
+        self::updateAverages($_kind);
+      } catch (Throwable $e) {
+        if (count(self::averages($_kind)) == 0) {
+          throw new Exception(__('Prix moyens illisibles pour le moment. Réessayez plus tard, ou choisissez « Mes propres prix ».', __FILE__) . ' ' . $e->getMessage());
+        }
+      }
+      // Ses propres prix sont gardés, pour pouvoir y revenir
+      $saved = json_decode((string) json_encode(config::byKey('fuel', self::PLUGIN, '')), true);
+      $saved = is_string($saved) ? json_decode($saved, true) : $saved;
+      config::save('fuel', json_encode(array('rate' => $rate, 'kind' => $_kind, 'prices' => isset($saved['prices']) ? $saved['prices'] : array())), self::PLUGIN);
+      return;
     }
     $prices = array();
     foreach ($_prices as $line) {
@@ -528,7 +594,21 @@ class epeugeotHistory {
     ksort($prices, SORT_STRING);
     $prices = array_values($prices);
     $prices[0]['from'] = '';
-    config::save('fuel', json_encode(array('rate' => $rate, 'prices' => $prices)), self::PLUGIN);
+    config::save('fuel', json_encode(array('rate' => $rate, 'kind' => '', 'prices' => $prices)), self::PLUGIN);
+  }
+
+  /** Prix du litre pendant un mois : array(prix, mois du prix moyen utilisé ou vide). Un mois pas encore publié prend le dernier connu. */
+  private static function litre($_fuel, $_month) {
+    if ($_fuel['kind'] === '') {
+      return array(self::fuelPrice($_fuel['prices'], $_month), '');
+    }
+    $used = key($_fuel['averages']);
+    foreach (array_keys($_fuel['averages']) as $month) {
+      if ($month <= $_month) {
+        $used = $month;
+      }
+    }
+    return array($_fuel['averages'][$used], $used);
   }
 
   /** Prix moyen du litre pendant un mois, même si le prix a changé en cours de mois. */
@@ -703,6 +783,7 @@ class epeugeotHistory {
     $id = $_eqLogic->getId();
     $level = self::get($_all, 'battery_level');
     $mileage = self::get($_all, 'mileage');
+    $range = self::get($_all, 'autonomy');
     if (!isset($_all['charging']) || $level === null) {
       return false;
     }
@@ -711,7 +792,7 @@ class epeugeotHistory {
 
     if ($_all['charging'] == 1) {
       if ($last !== null && $last['end_ts'] === null && $same) {
-        $values = array('level_end' => $level);
+        $values = array('level_end' => $level, 'range_end' => $range);
         if ($last['lat'] === null && $_lat !== null) {
           $values += array('lat' => $_lat, 'lon' => $_lon);
         }
@@ -724,15 +805,19 @@ class epeugeotHistory {
       if ($last !== null && $last['end_ts'] === null) {
         self::close($_eqLogic, $last, $last['level_end'], $_now);
       } elseif ($same && $_now - $last['end_ts'] < self::RESUME) {
-        self::change('charge', $last['id'], array('end_ts' => null, 'level_end' => $level));
+        self::change('charge', $last['id'], array('end_ts' => null, 'level_end' => $level, 'range_end' => $range));
         return false;
       }
-      self::insert('charge', array('eqLogic_id' => $id, 'start_ts' => $_now, 'level_start' => $level, 'level_end' => $level,
+      self::insert('charge', array('eqLogic_id' => $id, 'start_ts' => $_now, 'level_start' => $level, 'level_end' => $level, 'range_start' => $range, 'range_end' => $range,
         'service' => self::defaultService($_lat, $_lon), 'lat' => $_lat, 'lon' => $_lon, 'mileage' => $mileage,
         'mode' => isset($_all['charging_mode']) && $_all['charging_mode'] != 'Aucune' ? substr($_all['charging_mode'], 0, 32) : null));
       return false;
     }
 
+    // Véhicule resté sur place : autonomie en fin de charge, qui arrive souvent un peu après l'annonce de la fin
+    if ($same && $range !== null && ($last['end_ts'] === null || $_now - $last['end_ts'] < self::RESUME) && $range > floatval($last['range_end'])) {
+      self::change('charge', $last['id'], array('range_end' => $range));
+    }
     if ($last !== null && $last['end_ts'] === null) {
       self::close($_eqLogic, $last, $same ? max($level, $last['level_end']) : $last['level_end'], $_now);
       return true;
@@ -747,6 +832,7 @@ class epeugeotHistory {
     if ($before !== null && isset($_new['battery_level']) && $level - $before >= 6 && ($last === null || $level > $last['level_end'] || !$same)) {
       $start = self::date(isset($_old['updated_at']) ? $_old['updated_at'] : null, $_now, 30 * 86400);
       self::insert('charge', array('eqLogic_id' => $id, 'start_ts' => $start, 'level_start' => $before, 'level_end' => $level,
+        'range_start' => self::get($_old, 'autonomy'), 'range_end' => $range,
         'service' => self::defaultService($_lat, $_lon), 'lat' => $_lat, 'lon' => $_lon, 'mileage' => $mileage));
       $missed = self::one('SELECT * FROM `epeugeot_charge` WHERE `eqLogic_id` = :id ORDER BY `id` DESC LIMIT 1', array('id' => $id));
       self::close($_eqLogic, $missed, $level, $_now);
@@ -1052,6 +1138,7 @@ class epeugeotHistory {
         config::save('meterSince' . $id, $found['since'], self::PLUGIN);
       }
       self::reprice(null, true);
+      self::recoverRanges($_eqLogic);
     }
     return $result;
   }
@@ -1525,7 +1612,7 @@ class epeugeotHistory {
         continue;
       }
       $values = array();
-      foreach (array('level_start', 'level_end', 'energy', 'lat', 'lon', 'mode', 'mileage', 'metered') as $key) {
+      foreach (array('level_start', 'level_end', 'range_start', 'range_end', 'energy', 'lat', 'lon', 'mode', 'mileage', 'metered') as $key) {
         $values[$key] = $car[$key];
       }
       if ($car['service_kind'] == 'manual') {
@@ -1561,6 +1648,44 @@ class epeugeotHistory {
         self::reprice($charge['id']);
       }
     }
+  }
+
+  /**
+   * Autonomie au début et à la fin des recharges qui ne l'ont pas, d'après l'historique de Jeedom : dernière valeur avant
+   * le début, puis la plus haute jusqu'à deux heures après la fin ou jusqu'à la recharge suivante. Ce qui est connu ne change pas.
+   */
+  public static function recoverRanges($_eqLogic) {
+    $cmd = $_eqLogic->getCmd('info', 'autonomy');
+    $id = $_eqLogic->getId();
+    $charges = self::query('SELECT `id`, `start_ts`, `end_ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `hidden` = 0 AND `end_ts` IS NOT NULL
+      AND (`range_start` IS NULL OR `range_end` IS NULL) ORDER BY `start_ts`', array('id' => $id));
+    if (!is_object($cmd) || count($charges) == 0) {
+      return 0;
+    }
+    $found = 0;
+    foreach ($charges as $charge) {
+      $next = self::one('SELECT MIN(`start_ts`) AS `ts` FROM `epeugeot_charge` WHERE `eqLogic_id` = :id AND `hidden` = 0 AND `start_ts` > :end', array('id' => $id, 'end' => $charge['end_ts']));
+      $until = $charge['end_ts'] + 7200;
+      $until = $next !== null && $next['ts'] > 0 ? min($until, $next['ts']) : $until;
+      $before = $after = null;
+      foreach ($cmd->getHistory(date('Y-m-d H:i:s', $charge['start_ts'] - 3 * 86400), date('Y-m-d H:i:s', $until)) as $history) {
+        $value = $history->getValue();
+        if (!is_numeric($value) || $value < 0) {
+          continue;
+        }
+        if (strtotime($history->getDatetime()) <= $charge['start_ts']) {
+          $before = floatval($value);
+        } else {
+          $after = max(floatval($value), (float) $after);
+        }
+      }
+      // Sans hausse, l'historique ne montre pas cette recharge : mieux vaut ne rien afficher
+      if ($before !== null && $after !== null && $after > $before) {
+        self::change('charge', $charge['id'], array('range_start' => round($before), 'range_end' => round($after)));
+        $found++;
+      }
+    }
+    return $found;
   }
 
   /**
@@ -1900,8 +2025,9 @@ class epeugeotHistory {
       // Avant le premier coût connu, l'électricité paraîtrait gratuite : pas de comparaison
       $cost = $values['home'] + $values['away'];
       $priced = $priced || $cost > 0;
-      $petrol = ($fuel !== null && $priced) ? round($values['distance'] * $fuel['rate'] / 100 * self::fuelPrice($fuel['prices'], $month), 2) : null;
-      $result[] = array('month' => $month) + array_map($round, $values) + array('fuel' => $petrol, 'saving' => $petrol === null ? null : round($petrol - $cost, 2)) + array('extra' => $extra, 'manual' => (object) $entered, 'auto' => (object) $auto);
+      $litre = $fuel === null ? array(null, '') : self::litre($fuel, $month);
+      $petrol = ($fuel !== null && $priced) ? round($values['distance'] * $fuel['rate'] / 100 * $litre[0], 2) : null;
+      $result[] = array('month' => $month) + array_map($round, $values) + array('fuel' => $petrol, 'litre' => $litre[0] === null ? null : round($litre[0], 3), 'litre_month' => $litre[1], 'saving' => $petrol === null ? null : round($petrol - $cost, 2)) + array('extra' => $extra, 'manual' => (object) $entered, 'auto' => (object) $auto);
     }
     return $result;
   }

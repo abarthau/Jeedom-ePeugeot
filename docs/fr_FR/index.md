@@ -66,9 +66,12 @@ Trois onglets donnent ensuite le détail : **Bilans** (graphiques et tableau, su
 
 ![L'onglet Trajets, avec la carte](../images/panel.png)
 
+![L'onglet Recharges](../images/charges.png)
+
 - **Trajets** : le plugin demande à Peugeot jusqu'à un an d'historique. Si Peugeot n'en fournit pas, les trajets sont déduits du kilométrage, à partir de l'installation de la version 1.1.
 - **Tracé** : il relie le départ, l'arrivée et les positions relevées entre les deux par des lignes droites. Il ne suit donc pas exactement les routes.
 - **Fond de carte** : il vient d'OpenStreetMap. Votre navigateur lui demande les images de la zone affichée, ce qui lui révèle cette zone. Aucune autre donnée ne lui est envoyée.
+- **Autonomie** : dans la liste des recharges, elle est donnée par la voiture, au début et à la fin. Pour les recharges d'avant la version 1.3.6, elle vient de l'historique de Jeedom, à quelques kilomètres près. Un tiret indique qu'elle n'est pas connue.
 - **Recharges** : elles sont repérées à partir de l'état du véhicule. Peugeot ne fournit pas la liste des recharges passées : celles d'avant l'installation viennent de votre service de recharge, et celles de la maison sont calculées par mois (voir ci-dessous).
 
 ### Maison ou service de recharge
@@ -149,7 +152,10 @@ Sous la distance et le coût, le panneau montre aussi :
 - **Recharges connues à la maison** : la part en heures creuses et en heures pleines, et ce que vous auriez économisé en chargeant tout en heures creuses. La charge est supposée régulière du début à la fin. Ce graphique apparaît si vos heures creuses sont renseignées ;
 - **Santé de la batterie** : sa courbe depuis le premier relevé, si votre voiture donne cette valeur.
 
-Pour les économies, ouvrez la configuration du plugin, partie **5. Comparer avec une voiture à carburant** : indiquez la consommation de l'autre voiture et le prix du litre. Quand le prix change, cliquez sur **Le prix a changé** et donnez la date : les économies d'avant ne bougent pas.
+Pour les économies, ouvrez la configuration du plugin, partie **5. Comparer avec une voiture à carburant** : indiquez la consommation de l'autre voiture, puis choisissez le prix du litre.
+
+- **Prix moyen en France, mois par mois** : gazole, SP95-E10 ou SP95. Chaque mois est calculé avec son propre prix, publié par l'Insee pour la France métropolitaine. La publication a lieu vers le milieu du mois suivant : en attendant, le dernier prix connu est utilisé, puis le mois est corrigé une fois. Passez la souris sur une barre pour voir le prix du litre. Jeedom ne demande que ces prix à l'Insee et ne lui envoie aucune donnée sur vous.
+- **Mes propres prix** : pour un autre carburant, ou le prix de votre station. Quand il change, cliquez sur **Le prix a changé** et donnez la date : les économies d'avant ne bougent pas.
 
 ![Comparer avec une voiture à carburant](../images/fuel.png)
 

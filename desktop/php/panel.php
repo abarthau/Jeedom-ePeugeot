@@ -234,7 +234,7 @@ include_file('3rdparty', 'leaflet/leaflet', 'css', 'epeugeot');
     <div role="tabpanel" id="ep_pageCharges" aria-labelledby="ep_tabCharges" hidden>
       <div class="epWide">
         <table>
-          <thead><tr><th>{{Début}}</th><th class="epNum">{{Durée}}</th><th>{{Où}}</th><th>{{Adresse}}</th><th class="epNum">{{Batterie}}</th><th class="epNum">{{Énergie}}</th><th class="epNum">{{Coût}}</th><th></th></tr></thead>
+          <thead><tr><th>{{Début}}</th><th class="epNum">{{Durée}}</th><th>{{Où}}</th><th>{{Adresse}}</th><th class="epNum">{{Batterie}}</th><th class="epNum">{{Autonomie}}</th><th class="epNum">{{Énergie}}</th><th class="epNum">{{Coût}}</th><th></th></tr></thead>
           <tbody id="ep_charges"></tbody>
         </table>
       </div>

@@ -359,6 +359,8 @@
       }
       row.appendChild(element('td', charge.place || '', 'epPlace'))
       row.appendChild(element('td', charge.level_start === null ? '–' : charge.level_start + ' → ' + charge.level_end + ' %', 'epNum'))
+      var ranged = charge.range_start !== null && charge.range_end !== null
+      row.appendChild(element('td', ranged ? number(charge.range_start, 0) + ' km → ' + number(charge.range_end, 0) + ' km' : '–', 'epNum'))
       var energy = row.appendChild(element('td', (charge.billed === null && !charge.measured && charge.paid !== null ? '≈ ' : '') + number(charge.paid, 1) + ' kWh', 'epNum'))
       if (charge.measured) energy.title = '{{Mesuré par le compteur de la prise}}'
       var cost = row.appendChild(element('td', null, 'epNum'))
@@ -390,11 +392,12 @@
       row.appendChild(element('td', data.services.home))
       row.appendChild(element('td', '{{Total du mois, calculé d\'après les trajets}}', 'epPlace'))
       row.appendChild(element('td', '–', 'epNum'))
+      row.appendChild(element('td', '–', 'epNum'))
       row.appendChild(element('td', '≈ ' + number(month.guess_kwh, 1) + ' kWh', 'epNum'))
       row.appendChild(element('td', (month.guess ? number(month.guess, 2) : '–') + ' €', 'epNum')).appendChild(element('span', ' {{estimé}}', 'epKind'))
       row.appendChild(element('td'))
     })
-    if (body.children.length == 0) empty(body, 8, '{{Aucune recharge sur cette période.}}')
+    if (body.children.length == 0) empty(body, 9, '{{Aucune recharge sur cette période.}}')
   }
 
   function monthName(_month) {
@@ -539,13 +542,22 @@
       })
     }
 
-    byId('savingCard').style.display = data.fuel ? '' : 'none'
-    if (data.fuel) {
+    byId('savingCard').style.display = data.fuel !== null ? '' : 'none'
+    if (data.fuel !== null) {
+      _items.forEach(function (item) {
+        var month = item.values
+        // Une année additionne ses mois : le prix du litre n'a de sens que pour un mois
+        if (!month.month || !month.litre) return
+        var waiting = month.litre_month && month.litre_month != month.month
+        item.notes = Object.assign({}, item.notes, { saving: ['{{Prix du litre :}} ' + number(month.litre, 2) + ' €' + (waiting ? ' ({{moyenne de}} ' + monthName(month.litre_month) + ')' : '')] })
+      })
       var compared = _months.filter(function (month) { return month.saving !== null })
       chart('saving', _items, [{ key: 'saving', name: '', color: '--ep-1' }], 2, '€')
       var all = data.months.filter(function (month) { return month.saving !== null })
       byId('savingNote').textContent = compared.length == 0 ? '{{Pas encore de coût de recharge connu sur cette durée.}}'
         : '{{Sur cette durée :}} ' + number(sum(compared, 'saving'), 0) + ' €. {{Depuis}} ' + monthName(all[0].month) + ' : ' + number(sum(all, 'saving'), 0) + ' €.'
+      var fuels = { gazole: '{{gazole}}', sp95e10: 'SP95-E10', sp95: 'SP95' }
+      if (data.fuel) byId('savingNote').textContent += ' {{Prix du litre : moyenne du mois en France}}, ' + fuels[data.fuel] + ' (Insee).'
     }
 
     var low = sum(_months, 'low_kwh')
@@ -561,7 +573,7 @@
     displayHealth()
 
     var setup = byId('setup')
-    var missing = [data.fuel ? '' : '{{vos économies par rapport au carburant}}', data.hours || ever ? '' : '{{la part des recharges en heures creuses}}'].filter(Boolean)
+    var missing = [data.fuel !== null ? '' : '{{vos économies par rapport au carburant}}', data.hours || ever ? '' : '{{la part des recharges en heures creuses}}'].filter(Boolean)
     setup.style.display = missing.length && isAdmin ? '' : 'none'
     setup.textContent = '{{Pour afficher aussi}} ' + missing.join(' {{et}} ') + ', {{complétez la partie 4 ou 5 de la configuration du plugin.}}'
   }

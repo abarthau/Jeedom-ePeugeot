@@ -204,9 +204,18 @@ if (!isConnect('admin')) {
     <div class="form-group">
       <label class="col-md-4 control-label">{{Prix du litre (TTC)}}</label>
       <div class="col-md-7">
+        <select class="form-control" id="sel_epFuelKind" aria-label="{{Prix du litre (TTC)}}" style="width:auto;max-width:100%;margin-bottom:6px;">
+          <option value="gazole">{{Prix moyen en France, mois par mois : gazole}}</option>
+          <option value="sp95e10">{{Prix moyen en France, mois par mois : SP95-E10}}</option>
+          <option value="sp95">{{Prix moyen en France, mois par mois : SP95}}</option>
+          <option value="">{{Mes propres prix}}</option>
+        </select>
+        <span class="help-block" id="span_epFuelAverage" style="margin-bottom:0;"></span>
+        <div id="div_epFuelOwn">
         <div id="div_epFuel"></div>
         <a class="btn btn-default btn-sm" id="bt_epFuelAdd"><i class="fas fa-plus"></i> {{Le prix a changé}}</a>
         <span class="help-block" style="margin-bottom:0;">{{Chaque prix vaut jusqu'à la date du suivant : ajouter un prix ne change pas les économies déjà calculées avant sa date.}}</span>
+        </div>
       </div>
     </div>
     <div class="form-group">
@@ -694,11 +703,23 @@ if (!isConnect('admin')) {
       remove.addEventListener('click', function() { line.remove() })
       line.append('{{à partir du}} ', from, ' ', remove)
     }
+    var fuelKind = byId('sel_epFuelKind')
+    var fuelSaved = null
+    function showFuelKind() {
+      byId('div_epFuelOwn').style.display = fuelKind.value == '' ? '' : 'none'
+      var last = fuelSaved && fuelSaved.kind == fuelKind.value ? fuelSaved.last : null
+      byId('span_epFuelAverage').textContent = fuelKind.value == '' ? '' : '{{Chaque mois prend son propre prix moyen, publié par l\'Insee. Un mois pas encore publié prend le dernier prix connu, puis se corrige une fois.}}'
+        + (last ? ' {{Dernier prix connu :}} ' + last.price.toFixed(2).replace('.', ',') + ' € (' + last.month.split('-').reverse().join('/') + ').' : '')
+    }
+    fuelKind.addEventListener('change', showFuelKind)
     function loadFuel() {
       call({ action: 'fuel' }, function(result) {
+        fuelSaved = result
+        fuelKind.value = result ? result.kind : 'gazole'
+        showFuelKind()
         byId('div_epFuel').textContent = ''
         byId('in_epFuelRate').value = result ? String(result.rate).replace('.', ',') : ''
-        ;(result ? result.prices : [{ price: '' }]).forEach(function(item, index) { addFuelPrice(index == 0 ? null : item.from, item.price) })
+        ;(result && result.prices.length ? result.prices : [{ price: '' }]).forEach(function(item, index) { addFuelPrice(index == 0 ? null : item.from, item.price) })
       })
     }
     loadFuel()
@@ -712,11 +733,11 @@ if (!isConnect('admin')) {
         var from = line.querySelector('[data-key=from]')
         return { from: from ? from.value : '', price: line.querySelector('[data-key=price]').value, dated: from !== null }
       })
-      if (prices.some(function(item) { return item.dated && item.from == '' })) {
+      if (fuelKind.value == '' && prices.some(function(item) { return item.dated && item.from == '' })) {
         $.fn.showAlert({ message: '{{Choisissez la date de chaque nouveau prix}}', level: 'warning' })
         return
       }
-      call({ action: 'saveFuel', rate: byId('in_epFuelRate').value, prices: JSON.stringify(prices) }, function() {
+      call({ action: 'saveFuel', kind: fuelKind.value, rate: byId('in_epFuelRate').value, prices: JSON.stringify(prices) }, function() {
         loadFuel()
         $.fn.showAlert({ message: '{{Comparaison enregistrée}}', level: 'success' })
       })

@@ -52,6 +52,25 @@ function epeugeotTestDb() {
   DB::$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 }
 /** Éteint par défaut : les tests écrivent souvent droit dans la base. extras.php l'allume pour le vérifier. */
+/* Aucune requête réelle : la réponse est celle du test. */
+class com_http {
+  public static $answer = null;
+  public static $urls = array();
+  private $url;
+  public function __construct($_url) {
+    $this->url = $_url;
+  }
+  public function setNoSslCheck($_value) {
+    return $this;
+  }
+  public function exec($_timeout = 2, $_maxRetry = 3) {
+    self::$urls[] = $this->url;
+    if (self::$answer === null) {
+      throw new Exception('site injoignable');
+    }
+    return self::$answer;
+  }
+}
 class cache {
   public static $on = false;
   public static $data = array();

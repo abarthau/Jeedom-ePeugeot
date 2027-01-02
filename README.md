@@ -20,8 +20,8 @@
 - **Informations** : batterie, autonomie, charge, énergie et santé de la batterie, position, portes, kilométrage, température extérieure, batterie 12 V, dernier trajet, entretien, contrôle technique, alertes.
 - **Commandes** : charge, heure de charge, limite de charge en %, climatisation, programmes de préconditionnement, verrouillage, feux, klaxon, réveil du véhicule. Chacune est expliquée, et rangée dans un onglet par thème.
 - **Temps réel** : verrouillage, portes, branchement, charge et climatisation sont mis à jour dès que Peugeot les transmet.
-- **Trajets et recharges** : carte, historique, import de fichiers CSV, dont l'export de l'application Peugeot.
-- **Bilans par mois et par année** : distance, coût aux 100 km, consommation selon la température, économies par rapport au carburant, part des heures creuses, santé de la batterie.
+- **Trajets et recharges** : carte, historique, batterie et autonomie avant et après chaque recharge, import de fichiers CSV, dont l'export de l'application Peugeot.
+- **Bilans par mois et par année** : distance, coût aux 100 km, consommation selon la température, économies par rapport au carburant d'après les prix moyens mensuels en France, part des heures creuses, santé de la batterie.
 - **Coût des recharges** : domicile avec heures creuses, compteur de la prise, prix qui changent sans toucher au passé, services publics, relevé automatique des comptes EVC-net (Electro-Mob...) et import CSV.
 - **Notifications** : fin de charge et contrôle technique, par la commande de votre choix.
 - **Équipement pour le compte de recharge** : recharge en cours, dernière recharge, énergie et coût du mois et de l'année.

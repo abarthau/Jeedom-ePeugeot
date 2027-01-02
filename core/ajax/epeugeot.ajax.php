@@ -75,10 +75,15 @@ try {
       ajax::success(epeugeotHistory::removeTariffs(strtotime(init('from') . ' 00:00:00')));
       break;
     case 'fuel':
-      ajax::success(epeugeotHistory::fuel());
+      $fuel = epeugeotHistory::fuel();
+      if ($fuel !== null) {
+        $fuel['last'] = count($fuel['averages']) == 0 ? null : array('month' => array_key_last($fuel['averages']), 'price' => end($fuel['averages']));
+        unset($fuel['averages']);
+      }
+      ajax::success($fuel);
       break;
     case 'saveFuel':
-      epeugeotHistory::saveFuel(init('rate'), json_decode(init('prices'), true) ?: array());
+      epeugeotHistory::saveFuel(init('rate'), json_decode(init('prices'), true) ?: array(), init('kind'));
       ajax::success();
       break;
     case 'testNotify':

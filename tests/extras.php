@@ -56,6 +56,73 @@ check('saisies refusées', $refused('abc', array(array('price' => 2))) && $refus
 check('heures creuses : moitié de la recharge', abs($three['low_kwh'] - 50) < .5 && abs($three['high_kwh'] - 50) < .5);
 check('gain possible en heures creuses', abs($three['shift'] - 5) < .1);
 
+// Prix moyens mensuels en France
+$insee = function ($_prices) {
+  $lines = '';
+  foreach ($_prices as $name => $price) {
+    $lines .= '<Obs TIME_PERIOD="' . $name . '" OBS_VALUE="' . $price . '" OBS_STATUS="A"/>';
+  }
+  return '<Series IDBANK="1">' . $lines . '</Series>';
+};
+$average = function ($_kind) {
+  try {
+    epeugeotHistory::saveFuel('6,5', array(), $_kind);
+    return true;
+  } catch (Exception $e) {
+    return false;
+  }
+};
+$own = epeugeotHistory::fuel();
+check('prix moyens : site injoignable, réglage inchangé', !$average('gazole') && epeugeotHistory::fuel() == $own);
+com_http::$answer = '<Error>rien</Error>';
+check('prix moyens : réponse sans prix refusée', !$average('gazole') && !$average('inconnu'));
+com_http::$answer = $insee(array($ago(2) => '1.8', $ago(3) => '2.0', $ago(4) => 'NaN', $ago(30) => '1.5'));
+check('prix moyens enregistrés', $average('gazole') && strpos(end(com_http::$urls), '/000442588?') !== false);
+check('chaque mois a son prix', $month($ago(3))['fuel'] == 130 && $month($ago(2))['fuel'] == 117);
+check('mois absent : dernier prix connu', $month($ago(1))['litre'] == 1.8 && $month($ago(1))['litre_month'] == $ago(2) && $month($ago(4))['litre'] == 1.5);
+com_http::$answer = $insee(array($ago(1) => '1.7', $ago(2) => '9'));
+epeugeotHistory::updateAverages('gazole');
+check('mois publié : ajouté, et le passé ne change pas', $month($ago(1))['litre'] == 1.7 && $month($ago(2))['fuel'] == 117);
+$asked = count(com_http::$urls);
+epeugeotHistory::updateAverages('gazole');
+check('tout est connu : site non interrogé', count(com_http::$urls) == $asked);
+com_http::$answer = null;
+check('prix connus : enregistrement possible sans le site', $average('gazole') && epeugeotHistory::fuel()['prices'] == $own['prices']);
+epeugeotHistory::saveFuel('6,5', $own['prices']);
+check('retour à ses propres prix', epeugeotHistory::fuel()['kind'] === '' && abs($month($ago(2))['fuel'] - 65 * (2 * 10 + ($days - 10)) / $days) < .2);
+
+// Autonomie au début et à la fin des recharges
+$day = strtotime($ago(1) . '-01 00:00');
+$range = function ($_hour, $_values) use ($ev, $day, &$rangeKnown) {
+  epeugeotHistory::track($ev, $rangeKnown, $_values, $day + $_hour * 3600);
+  $rangeKnown = $_values + $rangeKnown;
+};
+$rangeKnown = array('charging' => 0);
+$last = function ($_from, $_to) use ($id, $day) {
+  $rows = epeugeotHistory::charges($id, $day + $_from * 3600, $day + $_to * 3600);
+  return count($rows) == 1 ? array($rows[0]['range_start'], $rows[0]['range_end']) : null;
+};
+$range(1, array('battery_level' => 40, 'autonomy' => 110, 'charging' => 1));
+$range(2, array('battery_level' => 50, 'autonomy' => 138, 'charging' => 1));
+check('autonomie pendant la recharge', $last(0, 5) == array(110, 138));
+$range(3, array('battery_level' => 60, 'autonomy' => 160, 'charging' => 0));
+$range(3.1, array('battery_level' => 60, 'autonomy' => 165, 'charging' => 0));
+check('autonomie à la fin, même reçue un peu après', $last(0, 5) == array(110, 165));
+$range(20, array('battery_level' => 30, 'autonomy' => 80));
+$range(30, array('battery_level' => 70, 'autonomy' => 190, 'updated_at' => 'x'));
+check('recharge non suivie', $last(6, 40) == array(80, 190));
+$past = function ($_hour, $_length) use ($id, $day) {
+  DB::Prepare('REPLACE INTO epeugeot_charge (eqLogic_id, ext_id, start_ts, end_ts) VALUES (:a, :x, :b, :c)', array('a' => $id, 'x' => 'range' . $_hour, 'b' => $day + $_hour * 3600, 'c' => $day + ($_hour + $_length) * 3600));
+};
+$past(100, 2);
+$past(103, 2);
+$past(300, 2);
+$ev->storeValues(array('autonomy' => 1));
+$ev->getCmd('info', 'autonomy')->past = array($day + 1 * 3600 => 5, $day + 99 * 3600 => 90, $day + 101 * 3600 => 120, $day + 102.5 * 3600 => 150, $day + 104 * 3600 => 180, $day + 106 * 3600 => 200);
+check('autonomie retrouvée dans l\'historique', epeugeotHistory::recoverRanges($ev) == 2 && $last(99, 101) == array(90, 150) && $last(103, 104) == array(150, 200));
+check('sans historique : rien d\'inventé, et le reste inchangé', $last(299, 301) == array(null, null) && $last(0, 5) == array(110, 165) && epeugeotHistory::recoverRanges($ev) == 0);
+DB::Prepare('DELETE FROM epeugeot_charge WHERE eqLogic_id = :a AND start_ts >= :b AND start_ts < :c', array('a' => $id, 'b' => $day, 'c' => $day + 400 * 3600));
+
 // Température et santé de la batterie
 $noon = strtotime($ago(0) . '-01 12:00');
 $read = function ($_time, $_temp, $_soh) use ($ev, $noon) {

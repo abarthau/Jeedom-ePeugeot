@@ -576,6 +576,22 @@ class epeugeot extends eqLogic {
 
   public static function cronDaily() {
     epeugeotHistory::purge();
+    foreach (self::vehicles() as $eqLogic) {
+      try {
+        epeugeotHistory::recoverRanges($eqLogic);
+      } catch (Throwable $e) {
+        log::add(__CLASS__, 'debug', $e->getMessage());
+      }
+    }
+    // Prix moyens du carburant : publiés par l'Insee vers le milieu du mois suivant
+    $fuel = epeugeotHistory::fuel();
+    if ($fuel !== null && $fuel['kind'] !== '') {
+      try {
+        epeugeotHistory::updateAverages($fuel['kind']);
+      } catch (Throwable $e) {
+        log::add(__CLASS__, 'info', $e->getMessage());
+      }
+    }
   }
 
   /** Message reçu du démon. */
@@ -1211,7 +1227,7 @@ class epeugeot extends eqLogic {
   /** Valeurs reçues du démon : l'historique en est d'abord déduit, puis les informations sont mises à jour. */
   public function updateValues($_values) {
     $old = array();
-    foreach (array('mileage', 'battery_level', 'charging', 'charging_mode', 'latitude', 'longitude', 'updated_at') as $logicalId) {
+    foreach (array('mileage', 'battery_level', 'autonomy', 'charging', 'charging_mode', 'latitude', 'longitude', 'updated_at') as $logicalId) {
       $cmd = $this->getCmd('info', $logicalId);
       if (is_object($cmd) && $cmd->execCmd() !== '' && $cmd->execCmd() !== null) {
         $old[$logicalId] = $cmd->execCmd();
